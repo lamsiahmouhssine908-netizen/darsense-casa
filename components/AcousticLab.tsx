@@ -41,16 +41,24 @@ export default function AcousticLab({ result, onComplete }: Props) {
     let decayCaptured = false;
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
-      streamRef.current = stream;
-
+      // Create and resume AudioContext synchronously inside user click gesture for iOS Safari
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx();
       ctxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      streamRef.current = stream;
+
+     if (ctx.state === "suspended") {
+        await ctx.resume();
+     }
 
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
