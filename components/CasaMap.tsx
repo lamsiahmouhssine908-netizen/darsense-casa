@@ -24,8 +24,8 @@ export default function CasaMap({ items }: { items: RankedScan[] }) {
       zoomControl: true,
     });
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
     }).addTo(map);
 
@@ -55,19 +55,27 @@ export default function CasaMap({ items }: { items: RankedScan[] }) {
         fillOpacity: 0.9,
       });
 
-      marker.bindPopup(`
-        <div style="font-family: monospace; min-width: 180px;">
-          <div style="font-size: 10px; color: #a1a1aa;">${scan.neighborhood}</div>
-          <div style="font-weight: 700; font-size: 12px; margin: 2px 0 6px;">${scan.title}</div>
-          <div style="display:flex; justify-content:space-between; align-items:center;">
+      marker.bindPopup(
+        `
+        <div style="font-family: monospace; width: 210px; max-width: 100%; box-sizing: border-box;">
+          <div style="font-size: 10px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${scan.neighborhood}</div>
+          <div style="font-weight: 700; font-size: 12px; margin: 2px 0 6px; line-height: 1.3; word-break: break-word;">${scan.title}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap: 8px;">
             <span style="color:${color}; font-weight:700; font-size:14px;">${score}% MATCH</span>
-            <a href="/report?id=${scan.id}" style="color:#10b981; text-decoration:underline; font-size:11px;">Certificat →</a>
+            <a href="/report?id=${scan.id}" style="color:#10b981; text-decoration:underline; font-size:11px; white-space:nowrap;">Certificat →</a>
           </div>
           <div style="margin-top:6px; font-size:10px; color:#d4d4d8;">
             Humidité: ${scan.wall.humidityRisk}% • Bruit: ${scan.acoustic.ambientDb} dB
           </div>
         </div>
-      `);
+      `,
+        {
+          maxWidth: 240,
+          autoPan: true,
+          autoPanPaddingTopLeft: L.point(16, 16),
+          autoPanPaddingBottomRight: L.point(16, 16),
+        }
+      );
 
       marker.addTo(layer);
     });
