@@ -9,7 +9,6 @@ import {
   Wifi,
   CheckCircle2,
   Loader2,
-  Compass,
   Sparkles,
   ArrowRight,
   MapPin,
@@ -41,7 +40,6 @@ export default function ScanPage() {
   const [resolvingAddress, setResolvingAddress] = useState(false);
 
   const [azimuth, setAzimuth] = useState(165);
-  const [compassLive, setCompassLive] = useState(false);
   const [windKmh, setWindKmh] = useState(15);
   const [outdoorHumidity, setOutdoorHumidity] = useState(72);
   const [solarResult, setSolarResult] = useState<SolarAnalysis | null>(null);
@@ -56,7 +54,6 @@ export default function ScanPage() {
   const [networkResult, setNetworkResult] = useState<NetworkAnalysis | null>(null);
   const [generating, setGenerating] = useState(false);
 
-  const orientationHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null);
   const neighborhoodEditedRef = useRef(false);
 
   const fetchWeather = useCallback(async (lat: number, lng: number) => {
@@ -138,38 +135,7 @@ export default function ScanPage() {
 
   useEffect(() => {
     locateUser(false);
-
-    return () => {
-      if (orientationHandlerRef.current) {
-        window.removeEventListener("deviceorientation", orientationHandlerRef.current, true);
-      }
-    };
   }, [locateUser]);
-
-  const activateCompass = async () => {
-    try {
-      const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
-      if (typeof DOE?.requestPermission === "function") {
-        const perm = await DOE.requestPermission();
-        if (perm !== "granted") return;
-      }
-      if (orientationHandlerRef.current) {
-        window.removeEventListener("deviceorientation", orientationHandlerRef.current, true);
-      }
-      const handler = (e: DeviceOrientationEvent) => {
-        const wk = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-        const heading = wk ?? (e.alpha !== null ? (360 - e.alpha) % 360 : null);
-        if (heading !== null) {
-          setAzimuth(Math.round(heading));
-          setCompassLive(true);
-        }
-      };
-      orientationHandlerRef.current = handler;
-      window.addEventListener("deviceorientation", handler, true);
-    } catch {
-      // manual slider fallback stays active
-    }
-  };
 
   const confirmSolar = () => {
     const info = azimuthToOrientation(azimuth);
@@ -440,19 +406,9 @@ export default function ScanPage() {
 
       {step === 1 && (
         <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-white">1. Radar Solaire & Vent</h2>
-              <p className="text-xs text-zinc-400">Orientez vers la fenêtre pour simuler la trajectoire solaire à Casa.</p>
-            </div>
-            <button
-              type="button"
-              onClick={activateCompass}
-              className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300"
-            >
-              <Compass className="h-3.5 w-3.5" />
-              <span>{compassLive ? "Live" : "Boussole"}</span>
-            </button>
+          <div>
+            <h2 className="font-semibold text-white">1. Radar Solaire & Vent</h2>
+            <p className="text-xs text-zinc-400">Orientez vers la fenêtre pour mesurer l&apos;exposition solaire réelle à Casa.</p>
           </div>
 
           <SolarRadar azimuth={azimuth} windKmh={windKmh} outdoorHumidity={outdoorHumidity} onChangeAzimuth={setAzimuth} />
