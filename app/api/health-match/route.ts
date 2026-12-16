@@ -11,10 +11,11 @@ import {
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   if (searchParams.get("payload") === "1") {
-    const chunk = "DARSENSE_SPEEDTEST_BLOCK_".repeat(4000);
-    return new NextResponse(chunk, {
-      headers: { "Cache-Control": "no-store", "Content-Type": "text/plain" },
-    });
+    const payload = "DARSENSE_SPEEDTEST_BLOCK_".repeat(4000);
+    return NextResponse.json(
+      { ok: true, bytes: payload.length, payload },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
   return NextResponse.json({ ok: true, ts: Date.now() }, { headers: { "Cache-Control": "no-store" } });
 }
