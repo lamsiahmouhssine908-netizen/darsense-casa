@@ -25,6 +25,7 @@ import {
 import { getSavedProfile, saveScanAsync } from "@/lib/storage";
 import SolarRadar from "@/components/SolarRadar";
 import AcousticLab from "@/components/AcousticLab";
+import Room360Scanner from "@/components/Room360Scanner";
 
 type GpsStatus = "idle" | "locating" | "locked" | "error";
 
@@ -46,8 +47,6 @@ export default function ScanPage() {
 
   const [acousticResult, setAcousticResult] = useState<AcousticAnalysis | null>(null);
 
-  const [wallPreview, setWallPreview] = useState<string | null>(null);
-  const [analyzingWall, setAnalyzingWall] = useState(false);
   const [wallResult, setWallResult] = useState<WallAnalysis | null>(null);
 
   const [testingNet, setTestingNet] = useState(false);
@@ -151,46 +150,6 @@ export default function ScanPage() {
       solarScore: score,
     });
     setStep(2);
-  };
-
-  const handleWallPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAnalyzingWall(true);
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = async () => {
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, 768 / img.width);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-        setWallPreview(dataUrl);
-
-        try {
-          const res = await fetch("/api/analyze-wall", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ imageBase64: dataUrl.split(",")[1], mimeType: "image/jpeg" }),
-          });
-          const data = await res.json();
-          setWallResult({
-            humidityRisk: data.humidityRisk ?? 45,
-            moldDetected: Boolean(data.moldDetected),
-            fissuresDetected: Boolean(data.fissuresDetected),
-            visualSummary: data.visualSummary || "Surface analysée.",
-            wallScore: data.wallScore ?? 60,
-          });
-        } finally {
-          setAnalyzingWall(false);
-        }
-      };
-      img.src = reader.result as string;
-    };
-    reader.readAsDataURL(file);
   };
 
   const runNetworkTest = async () => {
@@ -449,52 +408,13 @@ export default function ScanPage() {
       {step === 3 && (
         <div className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
           <div>
-            <h2 className="font-semibold text-white">3. Vision IA — Humidité & Pathologie Murs</h2>
-            <p className="text-xs text-zinc-400">Photographiez un angle de plafond, contour de fenêtre ou bas de mur.</p>
+            <h2 className="font-semibold text-white">3. Scan 360° IA — Humidité &amp; Pathologie Murs</h2>
+            <p className="text-xs text-zinc-400">
+              Balayez la pièce à 360° avec la caméra arrière ou importez une courte vidéo 360°.
+            </p>
           </div>
 
-          <label className="relative flex cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border-2 border-dashed border-zinc-700 bg-zinc-950 p-6 transition hover:border-emerald-500">
-            {wallPreview ? (
-              <div className="relative overflow-hidden rounded-lg">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={wallPreview} alt="Mur scanné" className="max-h-56 rounded-lg object-cover" />
-                {analyzingWall && (
-                  <div className="animate-scanline pointer-events-none absolute inset-x-0 top-0 h-1 bg-emerald-400 shadow-[0_0_20px_#10b981]" />
-                )}
-              </div>
-            ) : (
-              <>
-                <Camera className="h-8 w-8 text-emerald-400" />
-                <span className="text-xs font-medium text-zinc-300">Ouvrir la Caméra / Importer une photo</span>
-              </>
-            )}
-            <input type="file" accept="image/*" capture="environment" onChange={handleWallPhoto} className="hidden" />
-          </label>
-
-          {analyzingWall && (
-            <div className="flex items-center justify-center gap-2 font-mono text-xs text-emerald-400">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Analyse spectrale & détection moisissures (Gemini Vision)...</span>
-            </div>
-          )}
-
-          {wallResult && (
-            <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-xs">
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-zinc-400">Risque Humidité</span>
-                <span className={`font-bold ${wallResult.humidityRisk > 60 ? "text-red-400" : "text-emerald-400"}`}>
-                  {wallResult.humidityRisk}%
-                </span>
-              </div>
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-zinc-400">Moisissure / Salpêtre</span>
-                <span className={wallResult.moldDetected ? "font-bold text-red-400" : "text-emerald-400"}>
-                  {wallResult.moldDetected ? "DÉTECTÉ" : "Aucun"}
-                </span>
-              </div>
-              <p className="border-t border-zinc-800 pt-2 text-zinc-300">{wallResult.visualSummary}</p>
-            </div>
-          )}
+          <Room360Scanner result={wallResult} onComplete={setWallResult} />
 
           <div className="flex gap-2">
             {!wallResult && (
@@ -505,6 +425,9 @@ export default function ScanPage() {
                     humidityRisk: 34,
                     moldDetected: false,
                     fissuresDetected: false,
+                    cracksDetected: false,
+                    coverageDeg: 360,
+                    framesAnalyzed: 6,
                     visualSummary: "Contrôle rapide : enduit sain sans infiltration visible.",
                     wallScore: 76,
                   })
@@ -520,7 +443,7 @@ export default function ScanPage() {
                 onClick={() => setStep(4)}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-zinc-950 hover:bg-emerald-400"
               >
-                <span>Valider & Tester 4G/5G</span>
+                <span>Valider &amp; Tester 4G/5G</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             )}
