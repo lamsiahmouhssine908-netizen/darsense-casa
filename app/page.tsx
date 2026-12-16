@@ -11,7 +11,7 @@ export default function HomePage() {
   const router = useRouter();
   const [selected, setSelected] = useState<HealthProfileId>("standard");
   const [customNote, setCustomNote] = useState("");
-  const [aiTags, setAiTags] = useState<string[]>([]);
+  const [aiTags, setAiTags] = useState<string[]>([]); const [voiceEngine, setVoiceEngine] = useState<"gemini" | "oms-fallback" | null>(null);
   const [recording, setRecording] = useState(false);
   const [parsingAudio, setParsingAudio] = useState(false);
 
@@ -63,7 +63,7 @@ export default function HomePage() {
             const data = await res.json();
             if (data.profile) setSelected(data.profile);
             if (data.transcript) setCustomNote(data.transcript);
-            if (Array.isArray(data.tags)) setAiTags(data.tags);
+            if (Array.isArray(data.tags)) setAiTags(data.tags); if (data.engine) setVoiceEngine(data.engine);
           } finally {
             setParsingAudio(false);
           }
@@ -162,8 +162,8 @@ export default function HomePage() {
             />
           </div>
 
-          {aiTags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
+          {(aiTags.length > 0 || voiceEngine) && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">{voiceEngine && (<span className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${voiceEngine === "gemini" ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/80 text-zinc-300"}`}>{voiceEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>)}
               {aiTags.map((t) => (
                 <span key={t} className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] text-emerald-300">
                   #{t}
