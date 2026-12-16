@@ -1,4 +1,5 @@
 export type HealthProfileId = "standard" | "asthma" | "rheumatism" | "telework";
+export type AiEngine = "gemini" | "oms-fallback";
 
 export interface SolarAnalysis {
   azimuth: number;
@@ -27,6 +28,7 @@ export interface WallAnalysis {
   coverageDeg?: number;
   framesAnalyzed?: number;
   observations?: string[];
+  engine?: AiEngine;
 }
 
 export interface NetworkAnalysis {
@@ -57,6 +59,7 @@ export interface HealthMatchResult {
   conditionAlerts: ConditionAlert[];
   negotiationTip: string;
   usedAI?: boolean;
+  engine?: AiEngine;
 }
 
 export interface PropertyScan {
@@ -260,6 +263,7 @@ export function computeDeterministicHealthMatch(
     conditionAlerts,
     negotiationTip,
     usedAI: false,
+    engine: "oms-fallback",
   };
 }
 
