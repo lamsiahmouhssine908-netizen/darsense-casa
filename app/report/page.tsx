@@ -66,6 +66,7 @@ function ReportContent() {
           acoustic: scan.acoustic,
           wall: scan.wall,
           network: scan.network,
+          amenities: scan.amenities,
           profile: newProfile,
           customNote: scan.customNote,
         }),
@@ -120,7 +121,7 @@ function ReportContent() {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-emerald-400">
             <Shield className="h-3.5 w-3.5" />
-            <span>Certificat DarSense • {displayedMatch.usedAI ? "Gemini IA + OMS" : "Moteur OMS"}</span>
+            <span>Certificat DarSense</span><span className={`ml-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-normal ${displayedMatch.engine === "gemini" || displayedMatch.usedAI ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/80 text-zinc-300"}`}>{displayedMatch.engine === "gemini" || displayedMatch.usedAI ? "IA Gemini Active" : "Moteur OMS"}</span>
           </div>
           <h1 className="text-2xl font-bold text-white">{scan.title}</h1>
           <div className="flex items-center gap-2 text-xs text-zinc-400">
