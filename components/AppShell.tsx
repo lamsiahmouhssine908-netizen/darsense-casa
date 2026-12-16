@@ -6,9 +6,9 @@ import { Activity, Compass, Map } from "lucide-react";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isHome = pathname === "/";
+  const isMinimalShell = pathname === "/" || pathname === "/scan";
 
-  if (isHome) {
+  if (isMinimalShell) {
     return <>{children}</>;
   }
 
