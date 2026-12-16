@@ -200,6 +200,7 @@ export default function ScanPage() {
   const finalizeScan = async (override?: {
     title?: string;
     neighborhood?: string;
+    coords?: { lat: number; lng: number };
     solar: SolarAnalysis;
     acoustic: AcousticAnalysis;
     wall: WallAnalysis;
@@ -210,6 +211,7 @@ export default function ScanPage() {
     const wall = override?.wall || wallResult;
     const network = override?.network || networkResult;
     if (!solar || !acoustic || !wall || !network) return;
+    const targetCoords = override?.coords || coords;
 
     setGenerating(true);
     const { profile, customNote } = getSavedProfile();
@@ -218,7 +220,7 @@ export default function ScanPage() {
       fetch("/api/neighborhood", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(coords),
+        body: JSON.stringify(targetCoords),
       }).then((r) => r.json()),
       fetch("/api/health-match", {
         method: "POST",
@@ -232,8 +234,8 @@ export default function ScanPage() {
       id,
       title: override?.title || title,
       neighborhood: override?.neighborhood || neighborhood,
-      lat: coords.lat,
-      lng: coords.lng,
+      lat: targetCoords.lat,
+      lng: targetCoords.lng,
       createdAt: new Date().toISOString(),
       profile,
       customNote,
@@ -251,6 +253,7 @@ export default function ScanPage() {
     finalizeScan({
       title: "Appartement Visité Live — Quartier Bourgogne",
       neighborhood: "Bourgogne, Casablanca",
+      coords: { lat: 33.5952, lng: -7.6428 },
       solar: { azimuth: 20, orientation: "Nord / Nord-Ouest", sunHoursWinter: 1.8, windKmh: 24, outdoorHumidity: 81, solarScore: 36 },
       acoustic: { ambientDb: 64, peakDb: 79, echoMs: 390, isolationGrade: "Faible", acousticScore: 41 },
       wall: {
