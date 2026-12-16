@@ -21,8 +21,12 @@ export interface WallAnalysis {
   humidityRisk: number;
   moldDetected: boolean;
   fissuresDetected: boolean;
+  cracksDetected?: boolean;
   visualSummary: string;
   wallScore: number;
+  coverageDeg?: number;
+  framesAnalyzed?: number;
+  observations?: string[];
 }
 
 export interface NetworkAnalysis {
