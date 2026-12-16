@@ -199,18 +199,25 @@ export default function ScanPage() {
     setGenerating(true);
     const { profile, customNote } = getSavedProfile();
 
-    const [neighRes, healthRes] = await Promise.all([
-      fetch("/api/neighborhood", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(targetCoords),
-      }).then((r) => r.json()),
-      fetch("/api/health-match", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ solar, acoustic, wall, network, profile, customNote }),
-      }).then((r) => r.json()),
-    ]);
+   const neighRes = await fetch("/api/neighborhood", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(targetCoords),
+    }).then((r) => r.json());
+
+    const healthRes = await fetch("/api/health-match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        solar,
+        acoustic,
+        wall,
+        network,
+        profile,
+        customNote,
+        amenities: neighRes.amenities || [],
+      }),
+    }).then((r) => r.json());
 
     const id = `scan-${Date.now()}`;
     await saveScanAsync({
