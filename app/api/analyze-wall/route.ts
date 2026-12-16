@@ -137,6 +137,7 @@ function buildDeterministic360Fallback(
     visualSummary,
     observations,
     usedAI: false,
+    engine: "oms-fallback" as const,
   };
 }
 
@@ -218,6 +219,7 @@ Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
             temperature: 0.2,
           },
         }),
+        signal: AbortSignal.timeout(15000),
       }
     );
 
@@ -238,6 +240,7 @@ Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
       visualSummary: typeof parsed.visualSummary === "string" ? parsed.visualSummary : fallback.visualSummary,
       observations: Array.isArray(parsed.observations) ? parsed.observations.slice(0, 6) : fallback.observations,
       usedAI: true,
+      engine: "gemini",
     });
   } catch {
     if (frames.length > 0) {
