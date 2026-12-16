@@ -14,6 +14,11 @@ export const metadata: Metadata = {
   title: "DarSense — Scanner Qualité de Vie & Santé Immobilière | Casablanca",
   description:
     "Laboratoire virtuel IA pour diagnostiquer humidité, bruit, soleil, réseau et compatibilité santé avant de louer ou acheter à Casablanca.",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
