@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Sun,
@@ -13,6 +13,8 @@ import {
   Sparkles,
   ArrowRight,
   MapPin,
+  LocateFixed,
+  AlertTriangle,
 } from "lucide-react";
 import {
   AcousticAnalysis,
@@ -25,12 +27,18 @@ import { getSavedProfile, saveScanAsync } from "@/lib/storage";
 import SolarRadar from "@/components/SolarRadar";
 import AcousticLab from "@/components/AcousticLab";
 
+type GpsStatus = "idle" | "locating" | "locked" | "error";
+
 export default function ScanPage() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [title, setTitle] = useState("Appartement Visité — Casablanca");
   const [neighborhood, setNeighborhood] = useState("Ben M'Sick / FSBM");
   const [coords, setCoords] = useState({ lat: 33.5621, lng: -7.5412 });
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>("idle");
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [resolvingAddress, setResolvingAddress] = useState(false);
 
   const [azimuth, setAzimuth] = useState(165);
   const [compassLive, setCompassLive] = useState(false);
@@ -49,44 +57,94 @@ export default function ScanPage() {
   const [generating, setGenerating] = useState(false);
 
   const orientationHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null);
+  const neighborhoodEditedRef = useRef(false);
 
-  useEffect(() => {
-    const fetchWeather = async (lat: number, lng: number) => {
-      try {
-        const res = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=relative_humidity_2m,wind_speed_10m`
-        );
-        const data = await res.json();
-        if (data?.current) {
-          setWindKmh(Math.round(data.current.wind_speed_10m ?? 15));
-          setOutdoorHumidity(Math.round(data.current.relative_humidity_2m ?? 72));
-        }
-      } catch {
-        // default Casablanca weather
+  const fetchWeather = useCallback(async (lat: number, lng: number) => {
+    try {
+      const res = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=relative_humidity_2m,wind_speed_10m`
+      );
+      const data = await res.json();
+      if (data?.current) {
+        setWindKmh(Math.round(data.current.wind_speed_10m ?? 15));
+        setOutdoorHumidity(Math.round(data.current.relative_humidity_2m ?? 72));
       }
-    };
+    } catch {
+      // default Casablanca weather
+    }
+  }, []);
 
-    if ("geolocation" in navigator) {
+  const reverseGeocode = useCallback(async (lat: number, lng: number, force = false) => {
+    if (!force && neighborhoodEditedRef.current) return;
+    setResolvingAddress(true);
+    try {
+      const res = await fetch(`/api/neighborhood?lat=${lat}&lng=${lng}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data?.ok && data?.label && (force || !neighborhoodEditedRef.current)) {
+        setNeighborhood(data.label);
+      }
+    } catch {
+      // keep existing neighborhood label
+    } finally {
+      setResolvingAddress(false);
+    }
+  }, []);
+
+  const locateUser = useCallback(
+    (forceUpdateLabel = false) => {
+      if (forceUpdateLabel) {
+        neighborhoodEditedRef.current = false;
+      }
+
+      if (!("geolocation" in navigator)) {
+        setGpsStatus("error");
+        setGpsError("Géolocalisation non supportée par ce navigateur.");
+        fetchWeather(33.5621, -7.5412);
+        return;
+      }
+
+      setGpsStatus("locating");
+      setGpsError(null);
+
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const lat = Number(pos.coords.latitude.toFixed(5));
           const lng = Number(pos.coords.longitude.toFixed(5));
+          const acc = typeof pos.coords.accuracy === "number" ? Math.round(pos.coords.accuracy) : null;
           setCoords({ lat, lng });
+          setGpsAccuracy(acc);
+          setGpsStatus("locked");
           fetchWeather(lat, lng);
+          reverseGeocode(lat, lng, forceUpdateLabel);
         },
-        () => fetchWeather(33.5621, -7.5412),
-        { timeout: 4000 }
+        (err) => {
+          setGpsStatus("error");
+          if (err.code === err.PERMISSION_DENIED) {
+            setGpsError("Accès GPS refusé. Autorisez la localisation dans votre navigateur.");
+          } else if (err.code === err.POSITION_UNAVAILABLE) {
+            setGpsError("Position GPS indisponible pour le moment.");
+          } else if (err.code === err.TIMEOUT) {
+            setGpsError("Délai d'acquisition GPS dépassé. Réessayez près d'une fenêtre.");
+          } else {
+            setGpsError("Impossible de récupérer votre position GPS.");
+          }
+          fetchWeather(33.5621, -7.5412);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
       );
-    } else {
-      fetchWeather(33.5621, -7.5412);
-    }
+    },
+    [fetchWeather, reverseGeocode]
+  );
+
+  useEffect(() => {
+    locateUser(false);
 
     return () => {
       if (orientationHandlerRef.current) {
         window.removeEventListener("deviceorientation", orientationHandlerRef.current, true);
       }
     };
-  }, []);
+  }, [locateUser]);
 
   const activateCompass = async () => {
     try {
@@ -285,29 +343,79 @@ export default function ScanPage() {
           type="button"
           onClick={runInstantDemo}
           disabled={generating}
-          className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300"
+          className="flex shrink-0 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300"
         >
           <Sparkles className="h-3 w-3" />
           <span>Demo Rapide</span>
         </button>
       </div>
 
-      <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 sm:grid-cols-2">
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-        />
-        <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-400">
-          <MapPin className="h-3.5 w-3.5 text-emerald-400" />
+      <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="text"
-            value={neighborhood}
-            onChange={(e) => setNeighborhood(e.target.value)}
-            className="w-full bg-transparent text-zinc-100 focus:outline-none"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
           />
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-400">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <input
+              type="text"
+              value={neighborhood}
+              onChange={(e) => {
+                neighborhoodEditedRef.current = true;
+                setNeighborhood(e.target.value);
+              }}
+              className="w-full min-w-0 bg-transparent text-zinc-100 focus:outline-none"
+            />
+          </div>
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-2 font-mono text-zinc-400">
+            {gpsStatus === "locating" ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                <span>Localisation GPS en cours...</span>
+              </>
+            ) : resolvingAddress ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                <span>Recherche quartier...</span>
+              </>
+            ) : gpsStatus === "locked" ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="text-emerald-300">
+                  GPS actif{gpsAccuracy !== null ? ` · ±${gpsAccuracy} m` : ""}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="h-2 w-2 rounded-full bg-zinc-500" />
+                <span>GPS inactif (position par défaut)</span>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => locateUser(true)}
+            disabled={gpsStatus === "locating"}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+          >
+            <LocateFixed className="h-3.5 w-3.5" />
+            <span>Localiser ma position</span>
+          </button>
+        </div>
+
+        {gpsError && (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>{gpsError}</span>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-4 gap-2">
