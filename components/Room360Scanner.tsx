@@ -173,6 +173,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
           coverageDeg: data.coverageDeg ?? 360,
           framesAnalyzed: data.framesAnalyzed ?? frames.length,
           observations: Array.isArray(data.observations) ? data.observations : undefined,
+          engine: data.engine === "gemini" ? "gemini" : "oms-fallback",
         });
         setMode("done");
       } catch {
@@ -559,7 +560,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                 Scan {result.coverageDeg ?? 360}° ({result.framesAnalyzed ?? 6} secteurs)
               </span>
             </span>
-            <span className="font-bold text-white">Score Murs : {result.wallScore}/100</span>
+            <div className="flex items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${result.engine === "gemini" ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" : "bg-zinc-800 text-zinc-400 border-zinc-700"}`}>{result.engine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span><span className="font-bold text-white">Score Murs : {result.wallScore}/100</span></div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center font-mono">
