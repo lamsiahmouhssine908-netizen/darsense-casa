@@ -1,6 +1,71 @@
 import { NextResponse } from "next/server";
 import { AmenityItem } from "@/lib/types";
 
+const NOMINATIM_USER_AGENT = "DarSense-Casablanca/1.0 (https://darsense-casa.vercel.app)";
+
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const lat = Number(searchParams.get("lat"));
+  const lng = Number(searchParams.get("lng"));
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return NextResponse.json({ ok: false, error: "Coordonnées invalides" }, { status: 400 });
+  }
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      lat
+    )}&lon=${encodeURIComponent(lng)}&zoom=16&addressdetails=1&accept-language=fr`;
+
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": NOMINATIM_USER_AGENT,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!res.ok) {
+      return NextResponse.json({ ok: false, label: null });
+    }
+
+    const data = await res.json();
+    const addr = data?.address || {};
+    const quartier: string =
+      addr.neighbourhood ||
+      addr.suburb ||
+      addr.quarter ||
+      addr.city_district ||
+      addr.residential ||
+      addr.borough ||
+      addr.village ||
+      addr.town ||
+      "";
+    const city: string =
+      addr.city || addr.town || addr.municipality || addr.state_district || addr.state || "";
+
+    let label = "";
+    if (quartier && city && quartier.toLowerCase() !== city.toLowerCase()) {
+      label = `${quartier}, ${city}`;
+    } else {
+      label = quartier || city || data?.name || "";
+    }
+
+    return NextResponse.json(
+      {
+        ok: Boolean(label),
+        label: label || null,
+        quartier: quartier || null,
+        city: city || null,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ ok: false, label: null });
+  }
+}
+
 function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
   const toRad = (v: number) => (v * Math.PI) / 180;
