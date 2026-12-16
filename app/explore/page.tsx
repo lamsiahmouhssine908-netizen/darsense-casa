@@ -23,6 +23,7 @@ export default function ExplorePage() {
   const [searching, setSearching] = useState(false);
   const [aiExplanation, setAiExplanation] = useState<string | null>(null);
   const [customOrder, setCustomOrder] = useState<string[] | null>(null);
+ const [aiEngine, setAiEngine] = useState<"gemini" | "oms-fallback" | null>(null);
   const [livePing, setLivePing] = useState<string | null>(null);
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export default function ExplorePage() {
       });
       const data = await res.json();
       if (data.profile) setFilterProfile(data.profile);
-      if (data.explanation) setAiExplanation(data.explanation);
+      if (data.explanation) setAiExplanation(data.explanation); if (data.engine) setAiEngine(data.engine);
       if (Array.isArray(data.recommendedIds) && data.recommendedIds.length > 0) {
         setCustomOrder(data.recommendedIds);
       }
@@ -113,7 +114,7 @@ export default function ExplorePage() {
 
       {aiExplanation && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-          <strong>Recommandation DarSense IA :</strong> {aiExplanation}
+          <strong>Recommandation DarSense IA :</strong> {aiExplanation} {aiEngine && (<span className={`ml-2 inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${aiEngine === "gemini" ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/80 text-zinc-300"}`}>{aiEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>)}
         </div>
       )}
 
@@ -126,7 +127,7 @@ export default function ExplorePage() {
             onClick={() => {
               setFilterProfile(p.id);
               setCustomOrder(null);
-              setAiExplanation(null);
+              setAiExplanation(null); setAiEngine(null);
             }}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
               filterProfile === p.id
