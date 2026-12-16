@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   AcousticAnalysis,
+  AmenityItem,
   computeDeterministicHealthMatch,
   HealthProfileId,
   NetworkAnalysis,
@@ -27,6 +28,7 @@ interface HealthMatchPayload {
   network: NetworkAnalysis;
   profile?: HealthProfileId;
   customNote?: string;
+  amenities?: AmenityItem[];
 }
 
 export async function POST(req: Request) {
@@ -37,15 +39,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Corps JSON invalide" }, { status: 400 });
   }
 
-  const { solar, acoustic, wall, network, profile, customNote } = body;
+  const { solar, acoustic, wall, network, profile, customNote , amenities} = body;
   const safeProfile: HealthProfileId = profile || "standard";
   const fallback = computeDeterministicHealthMatch(solar, acoustic, wall, network, safeProfile);
-
+  fallback.engine = "oms-fallback";
+  
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(fallback);
   }
 
+    const amenitiesSummary = amenities?.length ? amenities.slice(0, 6).map((a) => `${a.name} (${a.type}, ${a.distanceM} m)`).join(", ") : "Aucune";
   try {
     const prompt = `Tu es un expert en santé environnementale du logement à Casablanca, basé strictement sur les lignes directrices de l'OMS (WHO Housing & Health Guidelines : humidité idéale 40-60%, bruit nocturne <45 dB).
 Tu ne fais PAS de diagnostic médical : tu évalues la compatibilité du logement avec des sensibilités connues.
@@ -56,6 +60,7 @@ Mesures réelles du logement :
 - Murs & Plafonds (Vision IA) : Risque humidité ${wall.humidityRisk}%, moisissure=${wall.moldDetected}, fissures=${wall.fissuresDetected}, note="${wall.visualSummary}" (Score: ${wall.wallScore}/100)
 - Réseau Indoor : ${network.downloadMbps} Mbps, ping ${network.pingMs} ms (Score: ${network.networkScore}/100)
 - Profil choisi : ${safeProfile}
+- Commodités du quartier (OpenStreetMap) : ${amenitiesSummary}
 - Précision utilisateur (Darija/FR) : ${customNote || "Aucune"}
 
 Renvoie UNIQUEMENT un JSON valide avec cette structure exacte :
@@ -105,6 +110,7 @@ Renvoie UNIQUEMENT un JSON valide avec cette structure exacte :
             temperature: 0.25,
           },
         }),
+        signal: AbortSignal.timeout(12000),
       }
     );
 
@@ -113,7 +119,7 @@ Renvoie UNIQUEMENT un JSON valide avec cette structure exacte :
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = JSON.parse(rawText);
 
-    return NextResponse.json({ ...parsed, usedAI: true });
+    return NextResponse.json({ ...parsed, usedAI: true, engine: "gemini" });
   } catch {
     return NextResponse.json(fallback);
   }
