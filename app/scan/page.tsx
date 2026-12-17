@@ -3,17 +3,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Sun,
-  Volume2,
-  Camera,
-  Wifi,
-  CheckCircle2,
-  Loader2,
-  Sparkles,
-  ArrowRight,
-  MapPin,
+  ArrowLeft,
   LocateFixed,
-  AlertTriangle,
+  Loader2,
+  Zap,
+  Wifi,
+  MapPin,
 } from "lucide-react";
 import {
   AcousticAnalysis,
@@ -28,10 +23,19 @@ import AcousticLab from "@/components/AcousticLab";
 import Room360Scanner from "@/components/Room360Scanner";
 
 type GpsStatus = "idle" | "locating" | "locked" | "error";
+type StepNum = 1 | 2 | 3 | 4 | 5;
+
+const STEP_LABELS: Record<StepNum, string> = {
+  1: "Position GPS",
+  2: "Boussole Soleil",
+  3: "Acoustique",
+  4: "Murs 360°",
+  5: "Réseau",
+};
 
 export default function ScanPage() {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<StepNum>(1);
   const [title, setTitle] = useState("Appartement Visité — Casablanca");
   const [neighborhood, setNeighborhood] = useState("Ben M'Sick / FSBM");
   const [coords, setCoords] = useState({ lat: 33.5621, lng: -7.5412 });
@@ -94,7 +98,7 @@ export default function ScanPage() {
 
       if (!("geolocation" in navigator)) {
         setGpsStatus("error");
-        setGpsError("Géolocalisation non supportée par ce navigateur.");
+        setGpsError("Géolocalisation non supportée.");
         fetchWeather(33.5621, -7.5412);
         return;
       }
@@ -116,13 +120,13 @@ export default function ScanPage() {
         (err) => {
           setGpsStatus("error");
           if (err.code === err.PERMISSION_DENIED) {
-            setGpsError("Accès GPS refusé. Autorisez la localisation dans votre navigateur.");
+            setGpsError("Accès GPS refusé par le navigateur.");
           } else if (err.code === err.POSITION_UNAVAILABLE) {
-            setGpsError("Position GPS indisponible pour le moment.");
+            setGpsError("Position GPS indisponible.");
           } else if (err.code === err.TIMEOUT) {
-            setGpsError("Délai d'acquisition GPS dépassé. Réessayez près d'une fenêtre.");
+            setGpsError("Délai GPS dépassé. Réessayez près d'une fenêtre.");
           } else {
-            setGpsError("Impossible de récupérer votre position GPS.");
+            setGpsError("Position GPS impossible à obtenir.");
           }
           fetchWeather(33.5621, -7.5412);
         },
@@ -149,7 +153,7 @@ export default function ScanPage() {
       outdoorHumidity,
       solarScore: score,
     });
-    setStep(2);
+    setStep(3);
   };
 
   const runNetworkTest = async () => {
@@ -163,7 +167,9 @@ export default function ScanPage() {
       const res = await fetch("/api/health-match?payload=1", { cache: "no-store" });
       const text = await res.text();
       const durationSec = Math.max(0.02, (performance.now() - t1) / 1000);
-      const downloadMbps = Number(Math.min(120, Math.max(2.5, (text.length * 8) / durationSec / 1_000_000)).toFixed(1));
+      const downloadMbps = Number(
+        Math.min(120, Math.max(2.5, (text.length * 8) / durationSec / 1_000_000)).toFixed(1)
+      );
 
       const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
       const effectiveType = conn?.effectiveType?.toUpperCase() || (downloadMbps > 35 ? "5G / 4G+" : "4G");
@@ -199,7 +205,7 @@ export default function ScanPage() {
     setGenerating(true);
     const { profile, customNote } = getSavedProfile();
 
-   const neighRes = await fetch("/api/neighborhood", {
+    const neighRes = await fetch("/api/neighborhood", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(targetCoords),
@@ -244,273 +250,378 @@ export default function ScanPage() {
       title: "Appartement Visité Live — Quartier Bourgogne",
       neighborhood: "Bourgogne, Casablanca",
       coords: { lat: 33.5952, lng: -7.6428 },
-      solar: { azimuth: 20, orientation: "Nord / Nord-Ouest", sunHoursWinter: 1.8, windKmh: 24, outdoorHumidity: 81, solarScore: 36 },
-      acoustic: { ambientDb: 64, peakDb: 79, echoMs: 390, isolationGrade: "Faible", acousticScore: 41 },
+      solar: {
+        azimuth: 20,
+        orientation: "Nord / Nord-Ouest",
+        sunHoursWinter: 1.8,
+        windKmh: 24,
+        outdoorHumidity: 81,
+        solarScore: 36,
+      },
+      acoustic: {
+        ambientDb: 64,
+        peakDb: 79,
+        echoMs: 390,
+        isolationGrade: "Faible",
+        acousticScore: 41,
+      },
       wall: {
         humidityRisk: 76,
         moldDetected: true,
         fissuresDetected: false,
-        visualSummary: "Cloques de peinture et début de moisissure sombre détectés dans l'angle supérieur du mur.",
+        visualSummary:
+          "Cloques de peinture et début de moisissure sombre détectés dans l'angle supérieur du mur.",
         wallScore: 31,
       },
       network: { pingMs: 42, downloadMbps: 31.5, effectiveType: "4G+", networkScore: 81 },
     });
   };
 
-  const stepsMeta = [
-    { num: 1, label: "Soleil", icon: Sun, done: !!solarResult },
-    { num: 2, label: "Son", icon: Volume2, done: !!acousticResult },
-    { num: 3, label: "Murs IA", icon: Camera, done: !!wallResult },
-    { num: 4, label: "Réseau", icon: Wifi, done: !!networkResult },
-  ] as const;
+  const handleBack = () => {
+    if (step > 1) {
+      setStep((step - 1) as StepNum);
+    } else {
+      router.push("/");
+    }
+  };
+
+  const allSensorsReady = Boolean(solarResult && acousticResult && wallResult && networkResult);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="font-mono text-xs uppercase text-emerald-400">Labo Virtuel DarSense</p>
-          <h1 className="text-2xl font-bold text-white">Acquisition des 4 Capteurs</h1>
-        </div>
-        <button
-          type="button"
-          onClick={runInstantDemo}
-          disabled={generating}
-          className="flex shrink-0 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300"
-        >
-          <Sparkles className="h-3 w-3" />
-          <span>Demo Rapide</span>
-        </button>
-      </div>
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
+      {/* Main Mobile-First Vertical Canvas */}
+      <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col bg-[#0D0F14] sm:min-h-[800px] sm:max-w-[430px] sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:bg-[#13161D]/70 sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
+        {/* Top Bar: Frosted Back + 5-Step Progress + Frosted Demo */}
+        <header className="flex items-center justify-between gap-3 px-5 pt-5">
+          <button
+            type="button"
+            onClick={handleBack}
+            aria-label="Retour"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+          >
+            <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </button>
 
-      <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-          />
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-400">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            <input
-              type="text"
-              value={neighborhood}
-              onChange={(e) => {
-                neighborhoodEditedRef.current = true;
-                setNeighborhood(e.target.value);
-              }}
-              className="w-full min-w-0 bg-transparent text-zinc-100 focus:outline-none"
-            />
+          <div className="flex flex-1 flex-col items-center gap-2">
+            <div className="flex w-full max-w-[180px] items-center gap-1.5">
+              {([1, 2, 3, 4, 5] as StepNum[]).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setStep(n)}
+                  aria-label={STEP_LABELS[n]}
+                  className={`h-1 flex-1 rounded-full transition-all ${
+                    n === step
+                      ? "bg-white"
+                      : n < step
+                      ? "bg-white/45"
+                      : "bg-white/15"
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="text-[11px] font-medium tracking-wide text-white/55">
+              {step}/5 · {STEP_LABELS[step]}
+            </span>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-2 font-mono text-zinc-400">
-            {gpsStatus === "locating" ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
-                <span>Localisation GPS en cours...</span>
-              </>
-            ) : resolvingAddress ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
-                <span>Recherche quartier...</span>
-              </>
-            ) : gpsStatus === "locked" ? (
-              <>
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="text-emerald-300">
-                  GPS actif{gpsAccuracy !== null ? ` · ±${gpsAccuracy} m` : ""}
-                </span>
-              </>
+          <button
+            type="button"
+            onClick={runInstantDemo}
+            disabled={generating}
+            aria-label="Démo Rapide"
+            title="Démo Rapide"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95 disabled:opacity-50"
+          >
+            {generating ? (
+              <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
             ) : (
-              <>
-                <span className="h-2 w-2 rounded-full bg-zinc-500" />
-                <span>GPS inactif (position par défaut)</span>
-              </>
+              <Zap className="h-[18px] w-[18px]" strokeWidth={1.75} />
             )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => locateUser(true)}
-            disabled={gpsStatus === "locating"}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
-          >
-            <LocateFixed className="h-3.5 w-3.5" />
-            <span>Localiser ma position</span>
           </button>
-        </div>
+        </header>
 
-        {gpsError && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>{gpsError}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-4 gap-2">
-        {stepsMeta.map((s) => (
-          <button
-            key={s.num}
-            type="button"
-            onClick={() => setStep(s.num)}
-            className={`flex flex-col items-center gap-1 rounded-lg border p-2.5 text-xs transition ${
-              step === s.num
-                ? "border-emerald-500 bg-emerald-500/10 text-emerald-300"
-                : s.done
-                ? "border-zinc-700 bg-zinc-900 text-zinc-200"
-                : "border-zinc-800/80 bg-zinc-900/40 text-zinc-500"
-            }`}
-          >
-            {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <s.icon className="h-4 w-4" />}
-            <span className="font-mono text-[11px]">{s.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {step === 1 && (
-        <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div>
-            <h2 className="font-semibold text-white">1. Radar Solaire & Vent</h2>
-            <p className="text-xs text-zinc-400">Orientez vers la fenêtre pour mesurer l&apos;exposition solaire réelle à Casa.</p>
-          </div>
-
-          <SolarRadar azimuth={azimuth} windKmh={windKmh} outdoorHumidity={outdoorHumidity} onChangeAzimuth={setAzimuth} />
-
-          <button
-            type="button"
-            onClick={confirmSolar}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-zinc-950 hover:bg-emerald-400"
-          >
-            <span>Valider & Passer à l&apos;Acoustique</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div>
-            <h2 className="font-semibold text-white">2. Oscilloscope & Test d&apos;Écho (Clap)</h2>
-            <p className="text-xs text-zinc-400">Mesure du bruit ambiant puis détection d&apos;une impulsion sonore pour l&apos;isolation.</p>
-          </div>
-
-          <AcousticLab result={acousticResult} onComplete={setAcousticResult} />
-
-          {acousticResult && (
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-zinc-950 hover:bg-emerald-400"
-            >
-              <span>Valider & Scanner les Murs IA</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div>
-            <h2 className="font-semibold text-white">3. Scan 360° IA — Humidité &amp; Pathologie Murs</h2>
-            <p className="text-xs text-zinc-400">
-              Balayez la pièce à 360° avec la caméra arrière ou importez une courte vidéo 360°.
-            </p>
-          </div>
-
-          <Room360Scanner result={wallResult} onComplete={setWallResult} />
-
-          <div className="flex gap-2">
-            {!wallResult && (
-              <button
-                type="button"
-                onClick={() =>
-                  setWallResult({
-                    humidityRisk: 34,
-                    moldDetected: false,
-                    fissuresDetected: false,
-                    cracksDetected: false,
-                    coverageDeg: 360,
-                    framesAnalyzed: 6,
-                    visualSummary: "Contrôle rapide : enduit sain sans infiltration visible.",
-                    wallScore: 76,
-                  })
-                }
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-xs text-zinc-400 hover:text-zinc-200"
-              >
-                Passer (Mur sain)
-              </button>
-            )}
-            {wallResult && (
-              <button
-                type="button"
-                onClick={() => setStep(4)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-zinc-950 hover:bg-emerald-400"
-              >
-                <span>Valider &amp; Tester 4G/5G</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {step === 4 && (
-        <div className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div>
-            <h2 className="font-semibold text-white">4. Benchmark Réseau Indoor</h2>
-            <p className="text-xs text-zinc-400">Mesure réelle de latence et de débit à travers les murs.</p>
-          </div>
-
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5">
-            {networkResult ? (
-              <div className="grid grid-cols-3 gap-3 text-center font-mono">
-                <div>
-                  <div className="text-[11px] text-zinc-500">DÉBIT</div>
-                  <div className="mt-1 text-xl font-bold text-emerald-400">{networkResult.downloadMbps} Mbps</div>
+        {/* Active Step Centered Body */}
+        <div className="flex flex-1 flex-col justify-center px-5 pb-8 pt-6">
+          {/* STEP 1: POSITION GPS */}
+          {step === 1 && (
+            <div key="step-1" className="step-enter flex flex-col gap-6">
+              <div className="flex flex-col items-center text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
+                  {gpsStatus === "locating" || resolvingAddress ? (
+                    <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
+                  ) : (
+                    <MapPin className="h-7 w-7" strokeWidth={1.75} />
+                  )}
                 </div>
-                <div>
-                  <div className="text-[11px] text-zinc-500">LATENCE</div>
-                  <div className="mt-1 text-xl font-bold text-white">{networkResult.pingMs} ms</div>
+
+                <div className="mt-5 text-[40px] font-bold leading-none tracking-[-0.03em] text-white">
+                  {gpsStatus === "locked" && gpsAccuracy !== null
+                    ? `±${gpsAccuracy} m`
+                    : gpsStatus === "locating"
+                    ? "..."
+                    : "GPS"}
                 </div>
-                <div>
-                  <div className="text-[11px] text-zinc-500">SIGNAL</div>
-                  <div className="mt-1 text-xl font-bold text-white">{networkResult.effectiveType}</div>
+
+                <div className="mt-2.5 inline-flex items-center gap-2 text-xs text-white/60">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      gpsStatus === "locked"
+                        ? "bg-[#10B981]"
+                        : gpsStatus === "locating"
+                        ? "animate-pulse bg-white/50"
+                        : "bg-white/30"
+                    }`}
+                  />
+                  <span>
+                    {gpsStatus === "locating"
+                      ? "Acquisition GPS..."
+                      : resolvingAddress
+                      ? "Identification du quartier..."
+                      : gpsStatus === "locked"
+                      ? "Position détectée"
+                      : "Position par défaut"}
+                  </span>
                 </div>
               </div>
-            ) : (
-              <div className="py-4 text-center text-xs text-zinc-500">Lancez la mesure réseau pour finaliser le rapport.</div>
-            )}
-          </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button
-              type="button"
-              onClick={runNetworkTest}
-              disabled={testingNet}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 py-3 text-sm font-semibold text-emerald-300"
-            >
-              {testingNet ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}
-              <span>{testingNet ? "Benchmark en cours..." : networkResult ? "Relancer" : "Mesurer 4G/5G"}</span>
-            </button>
+              {/* Minimal Frosted Inputs */}
+              <div className="space-y-2.5">
+                <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
+                  <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
+                    Quartier
+                  </label>
+                  <input
+                    type="text"
+                    value={neighborhood}
+                    onChange={(e) => {
+                      neighborhoodEditedRef.current = true;
+                      setNeighborhood(e.target.value);
+                    }}
+                    className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
+                  />
+                </div>
 
-            {networkResult && (
+                <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
+                  <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
+                    Logement
+                  </label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {gpsError && <p className="text-center text-xs text-white/55">{gpsError}</p>}
+
+              <div className="flex flex-col gap-2.5 pt-2">
+                {gpsStatus === "locked" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+                    >
+                      Continuer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => locateUser(true)}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+                    >
+                      <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
+                      <span>Actualiser ma position</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => locateUser(true)}
+                      disabled={gpsStatus === "locating"}
+                      className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
+                    >
+                      <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
+                      <span>Localiser ma position</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="flex h-12 w-full items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+                    >
+                      Continuer
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: BOUSSOLE SOLEIL */}
+          {step === 2 && (
+            <div key="step-2" className="step-enter flex flex-col gap-6">
+              <SolarRadar
+                azimuth={azimuth}
+                windKmh={windKmh}
+                outdoorHumidity={outdoorHumidity}
+                onChangeAzimuth={setAzimuth}
+              />
+
               <button
                 type="button"
-                onClick={() => finalizeScan()}
-                disabled={generating || !solarResult || !acousticResult || !wallResult}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                onClick={confirmSolar}
+                className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
               >
-                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                <span>{generating ? "Génération Certificat OMS..." : "Générer le Certificat IA"}</span>
+                Continuer
               </button>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* STEP 3: ACOUSTIQUE */}
+          {step === 3 && (
+            <div key="step-3" className="step-enter flex flex-col gap-4">
+              <AcousticLab result={acousticResult} onComplete={setAcousticResult} />
+
+              {acousticResult && (
+                <button
+                  type="button"
+                  onClick={() => setStep(4)}
+                  className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+                >
+                  Continuer
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* STEP 4: MURS 360° */}
+          {step === 4 && (
+            <div key="step-4" className="step-enter flex flex-col gap-4">
+              <Room360Scanner result={wallResult} onComplete={setWallResult} />
+
+              {wallResult ? (
+                <button
+                  type="button"
+                  onClick={() => setStep(5)}
+                  className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+                >
+                  Continuer
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWallResult({
+                      humidityRisk: 34,
+                      moldDetected: false,
+                      fissuresDetected: false,
+                      cracksDetected: false,
+                      coverageDeg: 360,
+                      framesAnalyzed: 6,
+                      visualSummary: "Contrôle rapide : enduit sain sans infiltration visible.",
+                      wallScore: 76,
+                    });
+                    setStep(5);
+                  }}
+                  className="py-2 text-center text-xs font-medium text-white/45 transition hover:text-white/80"
+                >
+                  Passer cette étape
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* STEP 5: RÉSEAU */}
+          {step === 5 && (
+            <div key="step-5" className="step-enter flex flex-col gap-6">
+              <div className="flex flex-col items-center text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
+                  {testingNet ? (
+                    <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
+                  ) : (
+                    <Wifi className="h-7 w-7" strokeWidth={1.75} />
+                  )}
+                </div>
+
+                <div className="mt-5 text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+                  {networkResult ? `${networkResult.downloadMbps}` : "--"}{" "}
+                  <span className="text-xl font-medium text-white/50">Mbps</span>
+                </div>
+
+                <p className="mt-2 text-xs text-white/55">
+                  {testingNet
+                    ? "Mesure 4G/5G en cours..."
+                    : networkResult
+                    ? `Signal ${networkResult.effectiveType}`
+                    : "Débit & latence indoor"}
+                </p>
+              </div>
+
+              {networkResult && (
+                <div className="grid grid-cols-3 pt-1 text-center">
+                  <div>
+                    <div className="text-lg font-semibold text-white">
+                      {networkResult.downloadMbps} Mbps
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-white/45">Débit</div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-semibold text-white">{networkResult.pingMs} ms</div>
+                    <div className="mt-0.5 text-[11px] text-white/45">Latence</div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-semibold text-white">
+                      {networkResult.effectiveType}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-white/45">Signal</div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5 pt-2">
+                {networkResult ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => finalizeScan()}
+                      disabled={generating || !allSensorsReady}
+                      className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-50"
+                    >
+                      {generating && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
+                      <span>{generating ? "Génération..." : "Générer le rapport"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={runNetworkTest}
+                      disabled={testingNet}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] disabled:opacity-50"
+                    >
+                      <span>Relancer le test</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={runNetworkTest}
+                    disabled={testingNet}
+                    className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
+                  >
+                    {testingNet ? (
+                      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                    ) : (
+                      <Wifi className="h-4 w-4" strokeWidth={1.75} />
+                    )}
+                    <span>{testingNet ? "Test en cours..." : "Lancer le test"}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
