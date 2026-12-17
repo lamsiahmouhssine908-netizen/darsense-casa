@@ -222,7 +222,7 @@ export default function HomePage() {
       {/* Main Mobile-First Vertical Canvas (Edge-to-edge on mobile, sleek showcase on desktop) */}
       <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0D0F14] sm:min-h-[820px] sm:max-w-[420px] sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
         {/* 1. Full-bleed Hero Photograph (Upper ~58%) */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[535px] overflow-hidden">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/hero-casa.jpg"
@@ -232,7 +232,7 @@ export default function HomePage() {
             className="h-full w-full object-cover object-center"
           />
           {/* Progressive optical blur over lower hero portion */}
-          <div className="hero-progressive-blur absolute inset-x-0 bottom-0 h-[250px]" />
+          <div className="hero-progressive-blur absolute inset-x-0 bottom-0 h-[220px]" />
           {/* Seamless dark obsidian vertical scrim */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-[#0D0F14]/25 via-[54%] to-[#0D0F14]" />
         </div>
@@ -264,7 +264,7 @@ export default function HomePage() {
         </header>
 
         {/* Main Content Stack over the blur transition */}
-        <div className="relative z-10 mt-auto flex flex-col gap-6 px-5 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[275px] sm:pb-8">
+        <div className="relative z-10 flex flex-col gap-4 px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-[185px] sm:pb-8">
           {/* 3. Centered Title Block */}
           <div className="text-center">
             <h1 className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)]">
@@ -326,7 +326,7 @@ export default function HomePage() {
           <div className="grid grid-cols-2 gap-3">
             <Link
               href="/explore"
-              className="group relative flex h-[112px] flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.10] bg-gradient-to-br from-[#19202C] via-[#13161D] to-[#0D0F14] p-4 transition hover:border-white/20 active:scale-[0.98]"
+              className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.10] bg-gradient-to-br from-[#19202C] via-[#13161D] to-[#0D0F14] p-3.5 transition hover:border-white/20 active:scale-[0.98]"
             >
               <div className="flex items-center justify-between text-white/75">
                 <Map className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -345,7 +345,7 @@ export default function HomePage() {
               type="button"
               onClick={runQuickDemo}
               disabled={runningDemo}
-              className="group relative flex h-[112px] flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.10] bg-gradient-to-br from-[#1C1E26] via-[#13161D] to-[#0D0F14] p-4 text-left transition hover:border-white/20 active:scale-[0.98] disabled:opacity-60"
+              className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.10] bg-gradient-to-br from-[#1C1E26] via-[#13161D] to-[#0D0F14] p-3.5 text-left transition hover:border-white/20 active:scale-[0.98] disabled:opacity-60"
             >
               <div className="flex items-center justify-between text-white/75">
                 {runningDemo ? (
