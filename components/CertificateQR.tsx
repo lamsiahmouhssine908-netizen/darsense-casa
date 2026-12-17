@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Check, Copy, Share2, ShieldCheck } from "lucide-react";
+import { Check, Copy, Share2 } from "lucide-react";
 
 interface Props {
   scanId: string;
@@ -32,8 +32,8 @@ export default function CertificateQR({ scanId, title, neighborhood, score, verd
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Certificat DarSense (${score}%) — ${title}`,
-          text: `Diagnostic qualité de vie & santé DarSense (${neighborhood}) : ${score}% (${verdict})`,
+          title: `Certificat DarSense (${score}/100) — ${title}`,
+          text: `Diagnostic qualité de vie DarSense (${neighborhood}) : ${score}/100 (${verdict})`,
           url: shareUrl,
         });
         return;
@@ -44,57 +44,44 @@ export default function CertificateQR({ scanId, title, neighborhood, score, verd
     handleCopy();
   };
 
-  const badgeTone =
-    score >= 72
-      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-      : score >= 50
-      ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
-      : "border-red-500/40 bg-red-500/10 text-red-400";
-
   return (
-    <div className="print-card flex flex-col items-center justify-between gap-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 sm:flex-row">
-      <div className="space-y-2 text-center sm:text-left">
-        <div className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${badgeTone}`}>
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>Badge B2B • Confort Certifié DarSense</span>
-        </div>
-
-        <h3 className="text-sm font-semibold text-white">
-          Certificat vérifiable par QR Code (Annonces Mubawab / Avito / Airbnb)
-        </h3>
-        <p className="max-w-md text-xs leading-relaxed text-zinc-400">
-          Scannez ce code pour ouvrir ce diagnostic en temps réel sur un autre smartphone ou l&apos;intégrer directement à une annonce immobilière à Casablanca.
-        </p>
-
-        <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start print:hidden">
-          <button
-            type="button"
-            onClick={handleNativeShare}
-            className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400"
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            <span>Partager le Certificat</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-500"
-          >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copied ? "Lien copié !" : "Copier le lien"}</span>
-          </button>
-        </div>
+    <div className="print-card flex flex-col items-center gap-4 rounded-2xl border border-white/[0.10] bg-white/[0.05] p-5 text-center backdrop-blur-xl">
+      <div className="rounded-2xl bg-white p-3 text-[#0D0F14]">
+        {shareUrl ? (
+          <QRCodeSVG value={shareUrl} size={112} level="M" fgColor="#0D0F14" bgColor="#FFFFFF" />
+        ) : (
+          <div className="h-[112px] w-[112px] animate-pulse rounded-lg bg-zinc-200" />
+        )}
       </div>
 
-      <div className="flex shrink-0 flex-col items-center rounded-xl border border-zinc-700 bg-white p-3 text-zinc-950">
-        {shareUrl ? (
-          <QRCodeSVG value={shareUrl} size={116} level="M" fgColor="#09090b" bgColor="#ffffff" />
-        ) : (
-          <div className="h-[116px] w-[116px] animate-pulse bg-zinc-200" />
-        )}
-        <span className="mt-1.5 font-mono text-[9px] font-bold tracking-wider text-zinc-700">
-          SCAN VERIFY • {score}%
-        </span>
+      <div>
+        <div className="text-sm font-semibold text-white">Certificat QR vérifiable</div>
+        <p className="mt-0.5 text-xs text-white/50">Scannez ou partagez ce diagnostic</p>
+      </div>
+
+      <div className="flex w-full items-center gap-2.5 print:hidden">
+        <button
+          type="button"
+          onClick={handleNativeShare}
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+        >
+          <Share2 className="h-4 w-4" strokeWidth={1.75} />
+          <span>Partager</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label="Copier le lien"
+          className="flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.08] px-4 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+        >
+          {copied ? (
+            <Check className="h-4 w-4 text-[#10B981]" strokeWidth={1.75} />
+          ) : (
+            <Copy className="h-4 w-4" strokeWidth={1.75} />
+          )}
+          <span>{copied ? "Copié" : "Lien"}</span>
+        </button>
       </div>
     </div>
   );
