@@ -3,18 +3,34 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { MapPin, ArrowUpRight, ShieldCheck, Sparkles, Loader2 } from "lucide-react";
-import { computeDeterministicHealthMatch, HEALTH_PROFILES, HealthProfileId, PropertyScan } from "@/lib/types";
+import { ArrowLeft, ArrowUpRight, Sparkles, Loader2, X } from "lucide-react";
+import {
+  computeDeterministicHealthMatch,
+  HEALTH_PROFILES,
+  HealthProfileId,
+  PropertyScan,
+} from "@/lib/types";
 import { fetchAllScans, subscribeToLiveScans } from "@/lib/storage";
 
 const CasaMap = dynamic(() => import("@/components/CasaMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-72 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900 font-mono text-xs text-zinc-500">
-      Chargement de la carte Casablanca...
+    <div className="flex h-[46vh] min-h-[320px] w-full items-center justify-center bg-[#13161D] text-xs text-white/45 sm:h-[420px]">
+      Chargement de la carte...
     </div>
   ),
 });
+
+function getKeyStrength(scan: PropertyScan): string {
+  const candidates = [
+    { score: scan.solar.solarScore, label: `Ensoleillé · ${scan.solar.sunHoursWinter}h/j` },
+    { score: scan.acoustic.acousticScore, label: `Calme · ${scan.acoustic.ambientDb} dB` },
+    { score: scan.wall.wallScore, label: `Murs sains · ${scan.wall.humidityRisk}% hum.` },
+    { score: scan.network.networkScore, label: `Réseau · ${Math.round(scan.network.downloadMbps)} Mbps` },
+  ];
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].label;
+}
 
 export default function ExplorePage() {
   const [scans, setScans] = useState<PropertyScan[]>([]);
@@ -23,7 +39,7 @@ export default function ExplorePage() {
   const [searching, setSearching] = useState(false);
   const [aiExplanation, setAiExplanation] = useState<string | null>(null);
   const [customOrder, setCustomOrder] = useState<string[] | null>(null);
- const [aiEngine, setAiEngine] = useState<"gemini" | "oms-fallback" | null>(null);
+  const [aiEngine, setAiEngine] = useState<"gemini" | "oms-fallback" | null>(null);
   const [livePing, setLivePing] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,7 +50,7 @@ export default function ExplorePage() {
 
     const unsubscribe = subscribeToLiveScans((newScan) => {
       setScans((prev) => [newScan, ...prev.filter((s) => s.id !== newScan.id)]);
-      setLivePing(`Nouveau scan reçu en direct : ${newScan.title} (${newScan.neighborhood})`);
+      setLivePing(`Nouveau scan : ${newScan.neighborhood}`);
       setTimeout(() => setLivePing(null), 6000);
     });
 
@@ -56,7 +72,8 @@ export default function ExplorePage() {
       });
       const data = await res.json();
       if (data.profile) setFilterProfile(data.profile);
-      if (data.explanation) setAiExplanation(data.explanation); if (data.engine) setAiEngine(data.engine);
+      if (data.explanation) setAiExplanation(data.explanation);
+      if (data.engine) setAiEngine(data.engine);
       if (Array.isArray(data.recommendedIds) && data.recommendedIds.length > 0) {
         setCustomOrder(data.recommendedIds);
       }
@@ -68,7 +85,13 @@ export default function ExplorePage() {
   const ranked = scans
     .map((s) => ({
       scan: s,
-      evalResult: computeDeterministicHealthMatch(s.solar, s.acoustic, s.wall, s.network, filterProfile),
+      evalResult: computeDeterministicHealthMatch(
+        s.solar,
+        s.acoustic,
+        s.wall,
+        s.network,
+        filterProfile
+      ),
     }))
     .sort((a, b) => {
       if (customOrder) {
@@ -80,123 +103,157 @@ export default function ExplorePage() {
     });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 border-b border-zinc-800 pb-6 sm:flex-row sm:items-end">
-        <div>
-          <p className="font-mono text-xs uppercase text-emerald-400">Phase 2 • Data Flywheel Casablanca</p>
-          <h1 className="text-2xl font-bold text-white">Carte des Logements Certifiés Santé</h1>
+    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] pb-24">
+      {/* Full-Bleed Map Section with Floating Frosted Search Pill */}
+      <div className="relative w-full">
+        <CasaMap items={ranked} />
+
+        {/* Subtle bottom fade from map into obsidian canvas */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-16 bg-gradient-to-t from-[#0D0F14] to-transparent" />
+
+        {/* Floating Top Bar: Back Button + Frosted AI Search Pill */}
+        <div className="absolute inset-x-0 top-4 z-[500] mx-auto flex max-w-2xl items-center gap-2.5 px-4">
+          <Link
+            href="/"
+            aria-label="Retour à l'accueil"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.16] bg-[#0D0F14]/75 text-white backdrop-blur-xl transition hover:bg-[#0D0F14]/90 active:scale-95"
+          >
+            <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </Link>
+
+          <form
+            onSubmit={handleAiSearch}
+            className="flex h-11 flex-1 items-center gap-2 rounded-full border border-white/[0.16] bg-[#0D0F14]/75 pl-4 pr-1.5 backdrop-blur-xl"
+          >
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Chercher en Darija ou FR..."
+              className="w-full min-w-0 bg-transparent text-xs text-white placeholder:text-white/45 focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setCustomOrder(null);
+                  setAiExplanation(null);
+                  setAiEngine(null);
+                }}
+                aria-label="Effacer"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white/50 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={searching}
+              aria-label="Recherche IA"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-[#0D0F14] transition hover:bg-white/90 disabled:opacity-60"
+            >
+              {searching ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              <span>IA</span>
+            </button>
+          </form>
         </div>
+
+        {/* Live Realtime Ping */}
+        {livePing && (
+          <div className="absolute inset-x-0 bottom-5 z-[500] flex justify-center px-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.16] bg-[#0D0F14]/85 px-3.5 py-1.5 text-xs text-white backdrop-blur-xl">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
+              <span>{livePing}</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Content Container */}
+      <div className="mx-auto max-w-2xl space-y-5 px-4 pt-4">
+        {/* AI Match Explanation (only when active) */}
+        {aiExplanation && (
+          <div className="rounded-2xl border border-white/[0.12] bg-white/[0.06] px-4 py-3 text-xs leading-relaxed text-white/85 backdrop-blur-xl">
+            <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-white/60">
+              {aiEngine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
+              <span>{aiEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
+            </div>
+            <p>{aiExplanation}</p>
+          </div>
+        )}
+
+        {/* Minimal Profile Filter Pills */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {HEALTH_PROFILES.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setFilterProfile(p.id);
+                setCustomOrder(null);
+                setAiExplanation(null);
+                setAiEngine(null);
+              }}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                filterProfile === p.id
+                  ? "bg-white font-semibold text-[#0D0F14]"
+                  : "border border-white/[0.10] bg-white/[0.05] text-white/65 hover:text-white"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Minimal Apartment Cards */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {ranked.map(({ scan, evalResult }) => {
+            const score = evalResult.personalMatchScore;
+            const dotColor =
+              score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-amber-400" : "bg-red-400";
+
+            return (
+              <Link
+                key={scan.id}
+                href={`/report?id=${scan.id}`}
+                className="group flex items-center justify-between gap-4 rounded-2xl border border-white/[0.10] bg-white/[0.05] p-4 backdrop-blur-xl transition hover:border-white/20 hover:bg-white/[0.08] active:scale-[0.99]"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-white">
+                    {scan.neighborhood}
+                  </div>
+                  <div className="mt-1 truncate text-xs text-white/55">{getKeyStrength(scan)}</div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`h-2 w-2 rounded-full ${dotColor}`} />
+                    <span className="text-base font-bold text-white">{score}</span>
+                  </div>
+                  <ArrowUpRight
+                    className="h-4 w-4 text-white/40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                    strokeWidth={1.75}
+                  />
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bottom Floating White Pill CTA */}
+      <div className="fixed inset-x-0 bottom-5 z-[500] flex justify-center px-4">
         <Link
           href="/scan"
-          className="inline-flex shrink-0 items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400"
+          className="flex h-12 items-center justify-center rounded-full bg-white px-7 text-sm font-semibold text-[#0D0F14] shadow-[0_12px_40px_rgba(0,0,0,0.6)] transition hover:bg-white/90 active:scale-95"
         >
-          + Scanner un logement
+          Scanner un logement
         </Link>
-      </div>
-
-      <form onSubmit={handleAiSearch} className="flex gap-2">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Demandez en Darija ou FR : Ex. بغيت دار مشمشة ومناسبة للضيقة بعيدة على الصداع..."
-          className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={searching}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-3 text-xs font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-        >
-          {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          <span>Match IA</span>
-        </button>
-      </form>
-
-      {aiExplanation && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-          <strong>Recommandation DarSense IA :</strong> {aiExplanation} {aiEngine && (<span className={`ml-2 inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${aiEngine === "gemini" ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/80 text-zinc-300"}`}>{aiEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>)}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs text-zinc-500">Profil actif :</span>
-        {HEALTH_PROFILES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => {
-              setFilterProfile(p.id);
-              setCustomOrder(null);
-              setAiExplanation(null); setAiEngine(null);
-            }}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-              filterProfile === p.id
-                ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
-                : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      {livePing && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 font-mono text-xs text-emerald-300">
-          <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
-          <span>{livePing}</span>
-        </div>
-      )}
-
-      <CasaMap items={ranked} />
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {ranked.map(({ scan, evalResult }) => {
-          const score = evalResult.personalMatchScore;
-          const badgeStyle =
-            score >= 72
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-              : score >= 50
-              ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
-              : "border-red-500/40 bg-red-500/10 text-red-400";
-
-          return (
-            <Link
-              key={scan.id}
-              href={`/report?id=${scan.id}`}
-              className="group flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 transition hover:border-zinc-600"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
-                      <MapPin className="h-3 w-3 text-emerald-400" />
-                      <span>{scan.neighborhood}</span>
-                    </div>
-                    <h2 className="mt-1 font-semibold text-white group-hover:text-emerald-300">{scan.title}</h2>
-                  </div>
-
-                  <div className={`shrink-0 rounded-xl border px-3 py-1.5 text-center font-mono ${badgeStyle}`}>
-                    <div className="text-lg font-bold leading-none">{score}%</div>
-                    <div className="mt-0.5 text-[9px] uppercase">Match</div>
-                  </div>
-                </div>
-                <p className="mt-3 text-xs text-zinc-400">{evalResult.headlineSummary}</p>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-zinc-800/80 pt-3 font-mono text-[11px] text-zinc-400">
-                <div className="flex gap-3">
-                  <span>Humidité: {scan.wall.humidityRisk}%</span>
-                  <span>Bruit: {scan.acoustic.ambientDb} dB</span>
-                  <span>{scan.network.downloadMbps} Mbps</span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-emerald-400">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </div>
-            </Link>
-          );
-        })}
       </div>
     </div>
   );
