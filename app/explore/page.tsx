@@ -15,7 +15,7 @@ import { fetchAllScans, subscribeToLiveScans } from "@/lib/storage";
 const CasaMap = dynamic(() => import("@/components/CasaMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[46vh] min-h-[320px] w-full items-center justify-center bg-[#13161D] text-xs text-white/45 sm:h-[420px]">
+    <div className="flex h-[46vh] min-h-[340px] w-full items-center justify-center bg-[#13161D] text-xs text-white/45 sm:h-[440px]">
       Chargement de la carte...
     </div>
   ),
@@ -113,7 +113,7 @@ export default function ExplorePage() {
     <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] pb-24">
       {/* Full-Bleed Map Section with Floating Frosted Search Pill */}
       <div className="relative w-full">
-        <CasaMap items={ranked} />
+        <CasaMap items={ranked} highlightedId={customOrder?.[0] ?? null} />
 
         {/* Subtle bottom fade from map into obsidian canvas */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-16 bg-gradient-to-t from-[#0D0F14] to-transparent" />
@@ -172,7 +172,7 @@ export default function ExplorePage() {
 
         {/* Live Realtime Ping */}
         {livePing && (
-          <div className="absolute inset-x-0 bottom-5 z-[500] flex justify-center px-4">
+          <div className="absolute inset-x-0 bottom-14 z-[500] flex justify-center px-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.16] bg-[#0D0F14]/85 px-3.5 py-1.5 text-xs text-white backdrop-blur-xl">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
               <span>{livePing}</span>
