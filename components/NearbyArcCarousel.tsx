@@ -1,0 +1,461 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Coffee,
+  ExternalLink,
+  GraduationCap,
+  HeartPulse,
+  MapPin,
+  Pill,
+  ShoppingBag,
+  TrainFront,
+  Trees,
+} from "lucide-react";
+import { AmenityItem } from "@/lib/types";
+
+interface NearbyArcCarouselProps {
+  amenities: AmenityItem[];
+  propertyLat: number;
+  propertyLng: number;
+  neighborhood: string;
+}
+
+interface ResolvedAmenity extends AmenityItem {
+  resolvedLat: number;
+  resolvedLng: number;
+  hasExactCoords: boolean;
+}
+
+const CATEGORY_META: Record<
+  AmenityItem["type"],
+  {
+    label: string;
+    description: string;
+    accent: string;
+  }
+> = {
+  pharmacy: {
+    label: "Pharmacie",
+    description:
+      "Accès rapide aux soins, ordonnances et produits de santé du quotidien à quelques pas du logement.",
+    accent: "text-emerald-300",
+  },
+  school: {
+    label: "École",
+    description:
+      "Établissement scolaire ou universitaire accessible à pied pour faciliter les trajets quotidiens.",
+    accent: "text-sky-300",
+  },
+  transit: {
+    label: "Tramway",
+    description:
+      "Connexion directe au réseau casablancais pour rejoindre le centre-ville et les pôles d'activité.",
+    accent: "text-amber-300",
+  },
+  park: {
+    label: "Parc",
+    description:
+      "Espace vert idéal pour respirer, marcher au calme et profiter d'un îlot de fraîcheur urbain.",
+    accent: "text-emerald-300",
+  },
+  cafe: {
+    label: "Café",
+    description:
+      "Vie de quartier animée à proximité immédiate pour les pauses, rendez-vous ou sessions de travail.",
+    accent: "text-orange-200",
+  },
+  supermarket: {
+    label: "Supermarché",
+    description:
+      "Courses alimentaires et produits essentiels accessibles rapidement sans avoir besoin de voiture.",
+    accent: "text-indigo-200",
+  },
+  clinic: {
+    label: "Clinique",
+    description:
+      "Centre médical et consultations de proximité pour une tranquillité d'esprit au quotidien.",
+    accent: "text-rose-300",
+  },
+};
+
+function CategoryIcon({ type, className }: { type: AmenityItem["type"]; className?: string }) {
+  const props = { className: className || "h-3.5 w-3.5", strokeWidth: 1.75 };
+  switch (type) {
+    case "pharmacy":
+      return <Pill {...props} />;
+    case "school":
+      return <GraduationCap {...props} />;
+    case "transit":
+      return <TrainFront {...props} />;
+    case "park":
+      return <Trees {...props} />;
+    case "supermarket":
+      return <ShoppingBag {...props} />;
+    case "clinic":
+      return <HeartPulse {...props} />;
+    case "cafe":
+    default:
+      return <Coffee {...props} />;
+  }
+}
+
+function formatDistanceFr(distanceM: number): string {
+  if (distanceM >= 1000) {
+    return `${(distanceM / 1000).toFixed(1).replace(".", ",")} km`;
+  }
+  return `${Math.round(distanceM)} m`;
+}
+
+function estimateWalkMinutes(distanceM: number): number {
+  return Math.max(1, Math.round(distanceM / 80));
+}
+
+function latLngToEsriTileUrl(lat: number, lng: number, zoom = 17): string {
+  const clampedLat = Math.max(-85, Math.min(85, lat));
+  const n = 2 ** zoom;
+  const x = Math.floor(((lng + 180) / 360) * n);
+  const latRad = (clampedLat * Math.PI) / 180;
+  const y = Math.floor(
+    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
+  );
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`;
+}
+
+function synthesizeOffsetCoords(
+  baseLat: number,
+  baseLng: number,
+  distanceM: number,
+  index: number
+): { lat: number; lng: number } {
+  const angle = (index * 137.508 * Math.PI) / 180;
+  const dLat = (distanceM * Math.cos(angle)) / 111320;
+  const dLng = (distanceM * Math.sin(angle)) / (111320 * Math.cos((baseLat * Math.PI) / 180));
+  return {
+    lat: baseLat + dLat,
+    lng: baseLng + dLng,
+  };
+}
+
+function buildFallbackList(lat: number, lng: number): AmenityItem[] {
+  const base: AmenityItem[] = [
+    { name: "Pharmacie de Proximité", type: "pharmacy", distanceM: 180 },
+    { name: "Station Tramway / Busway", type: "transit", distanceM: 290 },
+    { name: "Café de Quartier", type: "cafe", distanceM: 120 },
+    { name: "Supermarché de Quartier", type: "supermarket", distanceM: 240 },
+    { name: "Établissement Scolaire", type: "school", distanceM: 310 },
+    { name: "Espace Vert du Quartier", type: "park", distanceM: 380 },
+  ];
+  return base.map((item, idx) => {
+    const coords = synthesizeOffsetCoords(lat, lng, item.distanceM, idx);
+    return { ...item, lat: coords.lat, lng: coords.lng };
+  });
+}
+
+const CARD_WIDTH = 216;
+const CARD_GAP = 14;
+const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
+
+export default function NearbyArcCarousel({
+  amenities,
+  propertyLat,
+  propertyLng,
+  neighborhood,
+}: NearbyArcCarouselProps) {
+  const safeLat = Number.isFinite(propertyLat) ? propertyLat : 33.5898;
+  const safeLng = Number.isFinite(propertyLng) ? propertyLng : -7.6245;
+
+  const items = useMemo<ResolvedAmenity[]>(() => {
+    const source =
+      amenities && amenities.length > 0 ? amenities : buildFallbackList(safeLat, safeLng);
+
+    return source.slice(0, 8).map((item, idx) => {
+      const hasExactCoords =
+        typeof item.lat === "number" &&
+        Number.isFinite(item.lat) &&
+        typeof item.lng === "number" &&
+        Number.isFinite(item.lng);
+
+      if (hasExactCoords) {
+        return {
+          ...item,
+          resolvedLat: item.lat as number,
+          resolvedLng: item.lng as number,
+          hasExactCoords: true,
+        };
+      }
+
+      const synth = synthesizeOffsetCoords(safeLat, safeLng, Math.max(80, item.distanceM), idx);
+      return {
+        ...item,
+        resolvedLat: synth.lat,
+        resolvedLng: synth.lng,
+        hasExactCoords: false,
+      };
+    });
+  }, [amenities, safeLat, safeLng]);
+
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [offsets, setOffsets] = useState<number[]>(() => items.map((_, i) => i));
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [failedTiles, setFailedTiles] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  const updateArc = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+
+    const progress = el.scrollLeft / CARD_STRIDE;
+    const nextOffsets = items.map((_, idx) => Math.max(-2.5, Math.min(2.5, idx - progress)));
+    setOffsets(nextOffsets);
+
+    const nearest = Math.max(0, Math.min(items.length - 1, Math.round(progress)));
+    setActiveIndex(nearest);
+  }, [items]);
+
+  useEffect(() => {
+    updateArc();
+    const onResize = () => updateArc();
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [updateArc]);
+
+  const handleScroll = () => {
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      updateArc();
+    });
+  };
+
+  const scrollToIndex = (index: number) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(items.length - 1, index));
+    el.scrollTo({
+      left: clamped * CARD_STRIDE,
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  };
+
+  const activeItem = items[activeIndex] || items[0];
+  if (!activeItem) return null;
+
+  const activeMeta = CATEGORY_META[activeItem.type] || CATEGORY_META.cafe;
+  const activeWalkMin = estimateWalkMinutes(activeItem.distanceM);
+  const activeDistLabel = formatDistanceFr(activeItem.distanceM);
+
+  const mapsUrl = activeItem.hasExactCoords
+    ? `https://www.google.com/maps/search/?api=1&query=${activeItem.resolvedLat},${activeItem.resolvedLng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${activeItem.name}, ${neighborhood || "Casablanca"}, Maroc`
+      )}`;
+
+  return (
+    <section
+      aria-label="Lieux à proximité sur la carte"
+      className="relative -mx-5 overflow-x-hidden py-3 print:hidden"
+    >
+      {/* 1. Centered Minimalist Header */}
+      <div className="px-6 text-center">
+        <h2 className="text-lg font-semibold tracking-tight text-white">
+          À proximité sur la carte
+        </h2>
+        <p className="mt-1 text-xs text-white/50">
+          {items.length} {items.length > 1 ? "lieux essentiels" : "lieu essentiel"} autour de ce
+          logement
+        </p>
+      </div>
+
+      {/* 2. Interactive Arc Carousel */}
+      <div className="relative mt-4">
+        {/* Desktop Left/Right Controls */}
+        {items.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() => scrollToIndex(activeIndex - 1)}
+              disabled={activeIndex === 0}
+              aria-label="Lieu précédent"
+              className="absolute left-3 top-[132px] z-20 hidden h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-[#0D0F14]/75 text-white backdrop-blur-xl transition hover:bg-white/[0.16] disabled:opacity-25 sm:flex"
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToIndex(activeIndex + 1)}
+              disabled={activeIndex === items.length - 1}
+              aria-label="Lieu suivant"
+              className="absolute right-3 top-[132px] z-20 hidden h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-[#0D0F14]/75 text-white backdrop-blur-xl transition hover:bg-white/[0.16] disabled:opacity-25 sm:flex"
+            >
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </>
+        )}
+
+        <div
+          ref={scrollerRef}
+          onScroll={handleScroll}
+          className="flex snap-x snap-mandatory gap-[14px] overflow-x-auto px-[calc(50%-108px)] pb-9 pt-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {items.map((item, idx) => {
+            const offset = offsets[idx] ?? idx - activeIndex;
+            const absOffset = Math.abs(offset);
+            const isCenter = idx === activeIndex;
+
+            const rotateDeg = reducedMotion ? 0 : offset * 8;
+            const translateY = reducedMotion ? 0 : absOffset * 18;
+            const scale = reducedMotion
+              ? isCenter
+                ? 1
+                : 0.96
+              : Math.max(0.82, 1 - absOffset * 0.1);
+            const opacity = Math.max(0.45, 1 - absOffset * 0.28);
+
+            const meta = CATEGORY_META[item.type] || CATEGORY_META.cafe;
+            const tileUrl = latLngToEsriTileUrl(item.resolvedLat, item.resolvedLng, 17);
+            const tileFailed = Boolean(failedTiles[idx]);
+
+            return (
+              <div
+                key={`${item.name}-${idx}`}
+                className="w-[216px] shrink-0 snap-center"
+                style={{
+                  transform: `translate3d(0, ${translateY.toFixed(1)}px, 0) rotate(${rotateDeg.toFixed(
+                    2
+                  )}deg) scale(${scale.toFixed(3)})`,
+                  opacity: Number(opacity.toFixed(3)),
+                  zIndex: Math.round(20 - absOffset * 5),
+                  willChange: "transform, opacity",
+                  transformOrigin: "center 85%",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => scrollToIndex(idx)}
+                  aria-label={`${item.name}, ${meta.label} à ${formatDistanceFr(item.distanceM)}`}
+                  aria-pressed={isCenter}
+                  className={`group relative block h-[272px] w-full overflow-hidden rounded-[26px] border text-left transition-colors ${
+                    isCenter
+                      ? "border-white/30 shadow-[0_22px_50px_rgba(0,0,0,0.65)]"
+                      : "border-white/[0.12] shadow-[0_14px_30px_rgba(0,0,0,0.45)]"
+                  } bg-[#13161D]`}
+                >
+                  {/* Satellite Mini-Map Tile or Dark Cartographic Fallback */}
+                  {!tileFailed ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={tileUrl}
+                      alt={`Vue satellite de ${item.name}`}
+                      loading="lazy"
+                      decoding="async"
+                      onError={() => setFailedTiles((prev) => ({ ...prev, [idx]: true }))}
+                      className="h-full w-full scale-[1.12] object-cover brightness-[0.84] contrast-[1.08] saturate-[0.88] transition-transform duration-500 group-hover:scale-[1.16]"
+                    />
+                  ) : (
+                    <div
+                      className="h-full w-full"
+                      style={{
+                        backgroundImage:
+                          "radial-gradient(circle at 50% 45%, rgba(255,255,255,0.09) 0%, rgba(19,22,29,0.92) 68%), linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)",
+                        backgroundSize: "100% 100%, 24px 24px, 24px 24px",
+                      }}
+                    />
+                  )}
+
+                  {/* Subtle Radial Vignette */}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0D0F14]/55 via-transparent to-[#0D0F14]/95" />
+
+                  {/* Glowing Center Map Pin */}
+                  <div className="pointer-events-none absolute left-1/2 top-[47%] -translate-x-1/2 -translate-y-1/2">
+                    <span className="block h-7 w-7 rounded-full bg-white/15 blur-[2px]" />
+                    <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0D0F14] bg-white shadow-[0_0_16px_rgba(255,255,255,0.9)]" />
+                  </div>
+
+                  {/* Top Pills: Category + Distance */}
+                  <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.16] bg-[#0D0F14]/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xl">
+                      <CategoryIcon type={item.type} className={`h-3 w-3 ${meta.accent}`} />
+                      <span>{meta.label}</span>
+                    </span>
+
+                    <span className="rounded-full border border-white/[0.14] bg-[#0D0F14]/70 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/90 backdrop-blur-xl">
+                      {formatDistanceFr(item.distanceM)}
+                    </span>
+                  </div>
+
+                  {/* Bottom Place Name */}
+                  <div className="absolute inset-x-3.5 bottom-3.5">
+                    <div className="line-clamp-2 text-[15px] font-semibold leading-snug text-white drop-shadow-sm">
+                      {item.name}
+                    </div>
+                  </div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Minimal Pagination Dots */}
+        {items.length > 1 && (
+          <div className="flex items-center justify-center gap-1.5">
+            {items.map((item, idx) => (
+              <button
+                key={`dot-${item.name}-${idx}`}
+                type="button"
+                onClick={() => scrollToIndex(idx)}
+                aria-label={`Afficher ${item.name}`}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === activeIndex ? "w-5 bg-white" : "w-1.5 bg-white/25 hover:bg-white/45"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Synced Active Description & Google Maps CTA */}
+      <div
+        key={`${activeItem.name}-${activeIndex}`}
+        className="mx-5 mt-4 rounded-2xl border border-white/[0.10] bg-white/[0.06] p-4 text-center backdrop-blur-xl transition-opacity duration-300"
+      >
+        <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-white">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-white/65" strokeWidth={1.75} />
+          <span className="truncate">{activeItem.name}</span>
+        </div>
+
+        <div className="mt-1 text-xs font-medium text-white/55">
+          {activeMeta.label} • {activeWalkMin} min à pied ({activeDistLabel})
+        </div>
+
+        <p className="mt-2.5 text-xs leading-relaxed text-white/75">{activeMeta.description}</p>
+
+        <a
+          href={mapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-5 text-xs font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+        >
+          <span>Ouvrir dans Google Maps</span>
+          <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} />
+        </a>
+      </div>
+    </section>
+  );
+}
