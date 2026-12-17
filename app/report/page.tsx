@@ -1,18 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  MapPin,
+  ArrowLeft,
   Printer,
   RefreshCw,
-  Shield,
-  HandCoins,
-  Wrench,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
 } from "lucide-react";
 import {
   computeDeterministicHealthMatch,
@@ -26,13 +23,21 @@ import { fetchScanById, saveScanAsync } from "@/lib/storage";
 import ScoreRadar from "@/components/ScoreRadar";
 import CertificateQR from "@/components/CertificateQR";
 
+function getVerdictLabel(score: number): "Recommandé" | "Sous conditions" | "Déconseillé" {
+  if (score >= 72) return "Recommandé";
+  if (score >= 50) return "Sous conditions";
+  return "Déconseillé";
+}
+
 function ReportContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
   const [scan, setScan] = useState<PropertyScan | null>(null);
   const [activeProfile, setActiveProfile] = useState<HealthProfileId>("standard");
   const [match, setMatch] = useState<HealthMatchResult | null>(null);
   const [recomputing, setRecomputing] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const [simAntiMold, setSimAntiMold] = useState(false);
   const [simDoubleGlazing, setSimDoubleGlazing] = useState(false);
@@ -106,201 +111,272 @@ function ReportContent() {
       ? computeDeterministicHealthMatch(scan.solar, effAcoustic, effWall, scan.network, activeProfile)
       : match;
 
-  const scoreDelta = displayedMatch.personalMatchScore - match.personalMatchScore;
+  const score = displayedMatch.personalMatchScore;
+  const scoreDelta = score - match.personalMatchScore;
+  const verdictLabel = getVerdictLabel(score);
+  const isGemini = displayedMatch.engine === "gemini" || displayedMatch.usedAI;
 
-  const scoreColor =
-    displayedMatch.personalMatchScore >= 72
-      ? "text-emerald-400 border-emerald-500/40 bg-emerald-500/10"
-      : displayedMatch.personalMatchScore >= 50
-      ? "text-amber-400 border-amber-500/40 bg-amber-500/10"
-      : "text-red-400 border-red-500/40 bg-red-500/10";
+  const verdictDot =
+    score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-amber-400" : "bg-red-400";
 
   return (
-    <div className="space-y-6">
-      <div className="print-card flex flex-col justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 sm:flex-row sm:items-center">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-emerald-400">
-            <Shield className="h-3.5 w-3.5" />
-            <span>Certificat DarSense</span><span className={`ml-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-normal ${displayedMatch.engine === "gemini" || displayedMatch.usedAI ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/80 text-zinc-300"}`}>{displayedMatch.engine === "gemini" || displayedMatch.usedAI ? "IA Gemini Active" : "Moteur OMS"}</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white">{scan.title}</h1>
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <MapPin className="h-3.5 w-3.5 text-zinc-500" />
-            <span>{scan.neighborhood}</span>
-            <span>•</span>
-            <span className="font-mono">
-              {scan.lat.toFixed(4)}, {scan.lng.toFixed(4)}
-            </span>
-          </div>
-        </div>
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] sm:flex sm:items-start sm:justify-center sm:px-6 sm:py-10">
+      <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col bg-[#0D0F14] sm:min-h-[800px] sm:max-w-[440px] sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:bg-[#13161D]/70 sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
+        {/* Top Floating Bar */}
+        <header className="flex items-center justify-between px-5 pt-5 print:hidden">
+          <button
+            type="button"
+            onClick={() => router.push("/explore")}
+            aria-label="Retour à la carte"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+          >
+            <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </button>
 
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <div className="font-mono text-[11px] uppercase text-zinc-500">Compatibilité Santé</div>
-            <div className="text-xs font-semibold text-zinc-200">{displayedMatch.verdict}</div>
+          <span className="text-xs font-medium tracking-wide text-white/55">Certificat Santé</span>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            aria-label="Imprimer ou exporter en PDF"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+          >
+            <Printer className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </button>
+        </header>
+
+        {/* Editorial Certificate Content */}
+        <div className="flex flex-1 flex-col gap-6 px-5 pb-8 pt-6">
+          {/* 1. Airy Score Header */}
+          <div className="flex flex-col items-center text-center">
+            <div className="text-[64px] font-bold leading-none tracking-[-0.04em] text-white">
+              {score}
+              <span className="text-2xl font-medium text-white/40">/100</span>
+            </div>
+
             {scoreDelta > 0 && (
-              <div className="font-mono text-[11px] font-bold text-emerald-400">+{scoreDelta}% après travaux</div>
+              <span className="mt-1.5 text-xs font-semibold text-[#10B981]">
+                +{scoreDelta} pts après travaux
+              </span>
+            )}
+
+            <h1 className="mt-3 text-lg font-semibold leading-snug text-white">{scan.title}</h1>
+
+            <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-white/55">
+              <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{scan.neighborhood}</span>
+            </div>
+
+            {/* Single Verdict Pill + Subtle Engine Indicator */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-xl">
+                <span className={`h-2 w-2 rounded-full ${verdictDot}`} />
+                <span>{verdictLabel}</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.10] bg-white/[0.04] px-3 py-1.5 text-[11px] text-white/65">
+                {isGemini && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
+                <span>{isGemini ? "IA Gemini Active" : "Moteur OMS"}</span>
+              </span>
+            </div>
+          </div>
+
+          {/* 2. Clean 4-Metric Strip (Borderless) */}
+          <div className="grid grid-cols-4 pt-1 text-center">
+            <div>
+              <div className="text-xl font-semibold text-white">{scan.solar.solarScore}</div>
+              <div className="mt-0.5 text-[11px] text-white/45">Soleil</div>
+            </div>
+            <div>
+              <div className="text-xl font-semibold text-white">{effAcoustic.ambientDb} dB</div>
+              <div className="mt-0.5 text-[11px] text-white/45">Son</div>
+            </div>
+            <div>
+              <div className="text-xl font-semibold text-white">{effWall.wallScore}</div>
+              <div className="mt-0.5 text-[11px] text-white/45">Murs 360°</div>
+            </div>
+            <div>
+              <div className="text-xl font-semibold text-white">
+                {Math.round(scan.network.downloadMbps)}
+              </div>
+              <div className="mt-0.5 text-[11px] text-white/45">Mbps</div>
+            </div>
+          </div>
+
+          {/* 3. Focused Gemini Verdict & Negotiation Card */}
+          <div className="print-card space-y-4 rounded-2xl border border-white/[0.10] bg-white/[0.06] p-5 backdrop-blur-xl">
+            <div>
+              <div className="text-[11px] font-medium uppercase tracking-wider text-white/45">
+                Synthèse OMS
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-white/90">
+                {displayedMatch.headlineSummary}
+              </p>
+            </div>
+
+            <div className="border-t border-white/[0.08] pt-4">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-white/45">
+                Négociation loyer (MAD)
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-white/80">
+                {displayedMatch.negotiationTip}
+              </p>
+            </div>
+          </div>
+
+          {/* 4. Collapsible Technical Details, Radar, Simulation & Amenities */}
+          <div className="rounded-2xl border border-white/[0.10] bg-white/[0.04] backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3.5 text-left text-xs font-semibold text-white/85"
+            >
+              <span>Détails, Radar &amp; Simulation</span>
+              {detailsOpen ? (
+                <ChevronUp className="h-4 w-4 text-white/50" strokeWidth={1.75} />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-white/50" strokeWidth={1.75} />
+              )}
+            </button>
+
+            {detailsOpen && (
+              <div className="space-y-5 border-t border-white/[0.08] p-4">
+                {/* Live Profile Switcher */}
+                <div className="print:hidden">
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-white/50">
+                    <span>Profil santé</span>
+                    {recomputing && <RefreshCw className="h-3.5 w-3.5 animate-spin text-white/70" />}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {HEALTH_PROFILES.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSwitchProfile(p.id)}
+                        disabled={recomputing}
+                        className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                          activeProfile === p.id
+                            ? "bg-white font-semibold text-[#0D0F14]"
+                            : "border border-white/[0.10] bg-white/[0.05] text-white/70 hover:text-white"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* What-If Simulator */}
+                <div className="print:hidden">
+                  <div className="mb-2 text-[11px] text-white/50">Simuler des travaux</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSimAntiMold((v) => !v)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                        simAntiMold
+                          ? "bg-white font-semibold text-[#0D0F14]"
+                          : "border border-white/[0.10] bg-white/[0.05] text-white/70 hover:text-white"
+                      }`}
+                    >
+                      {simAntiMold ? "✓ " : "+ "}Anti-humidité
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSimDoubleGlazing((v) => !v)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                        simDoubleGlazing
+                          ? "bg-white font-semibold text-[#0D0F14]"
+                          : "border border-white/[0.10] bg-white/[0.05] text-white/70 hover:text-white"
+                      }`}
+                    >
+                      {simDoubleGlazing ? "✓ " : "+ "}Double vitrage
+                    </button>
+                  </div>
+                </div>
+
+                {/* Radar Chart */}
+                <ScoreRadar
+                  solar={scan.solar.solarScore}
+                  acoustic={effAcoustic.acousticScore}
+                  wall={effWall.wallScore}
+                  network={scan.network.networkScore}
+                />
+
+                {/* Condition Breakdown */}
+                <div className="space-y-2">
+                  <div className="text-[11px] text-white/50">Alertes OMS</div>
+                  {displayedMatch.conditionAlerts.map((alert) => {
+                    const dot =
+                      alert.status === "safe"
+                        ? "bg-[#10B981]"
+                        : alert.status === "warning"
+                        ? "bg-amber-400"
+                        : "bg-red-400";
+                    return (
+                      <div
+                        key={alert.condition}
+                        className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-white">{alert.condition}</span>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-white/65">
+                            <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                            {alert.badgeText}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-white/55">{alert.reason}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Nearby Amenities */}
+                {scan.amenities.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] text-white/50">À proximité (OpenStreetMap)</div>
+                    <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.03]">
+                      {scan.amenities.map((a, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between px-3.5 py-2 text-xs"
+                        >
+                          <span className="truncate text-white/80">{a.name}</span>
+                          <span className="shrink-0 pl-2 text-white/45">{a.distanceM} m</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-          <div className={`flex h-20 w-20 flex-col items-center justify-center rounded-2xl border font-mono ${scoreColor}`}>
-            <span className="text-3xl font-bold">{displayedMatch.personalMatchScore}%</span>
-            <span className="text-[10px] opacity-80">MATCH</span>
-          </div>
-        </div>
-      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 print:hidden">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4">
-          <div className="mb-2.5 flex items-center justify-between">
-            <span className="font-mono text-xs text-zinc-300">Profil Santé (Recalcul Live) :</span>
-            {recomputing && <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-400" />}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {HEALTH_PROFILES.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => handleSwitchProfile(p.id)}
-                disabled={recomputing}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  activeProfile === p.id
-                    ? "border-emerald-500 bg-emerald-500 font-bold text-zinc-950"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
+          {/* 5. QR Certificate */}
+          <CertificateQR
+            scanId={scan.id}
+            title={scan.title}
+            neighborhood={scan.neighborhood}
+            score={score}
+            verdict={verdictLabel}
+          />
 
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4">
-          <div className="mb-2.5 flex items-center gap-1.5 font-mono text-xs text-emerald-400">
-            <Wrench className="h-3.5 w-3.5" />
-            <span>Simulateur d&apos;Intervention (What-If) :</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSimAntiMold((v) => !v)}
-              className={`rounded-lg border px-3 py-1.5 text-xs transition ${
-                simAntiMold
-                  ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                  : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
-              }`}
+          {/* 6. Bottom Primary / Secondary Actions */}
+          <div className="flex flex-col gap-2.5 print:hidden">
+            <Link
+              href="/scan"
+              className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
             >
-              {simAntiMold ? "✓ " : "+ "}Traitement Anti-Humidité / VMC
-            </button>
-            <button
-              type="button"
-              onClick={() => setSimDoubleGlazing((v) => !v)}
-              className={`rounded-lg border px-3 py-1.5 text-xs transition ${
-                simDoubleGlazing
-                  ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                  : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
-              }`}
+              Nouveau scan
+            </Link>
+            <Link
+              href="/explore"
+              className="flex h-12 w-full items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
             >
-              {simDoubleGlazing ? "✓ " : "+ "}Double Vitrage Phonique
-            </button>
+              Explorer Casablanca
+            </Link>
           </div>
         </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <ScoreRadar
-          solar={scan.solar.solarScore}
-          acoustic={effAcoustic.acousticScore}
-          wall={effWall.wallScore}
-          network={scan.network.networkScore}
-        />
-
-        <div className="flex flex-col justify-between gap-4 sm:col-span-2">
-          <div className="print-card rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <div className="font-mono text-[11px] uppercase text-zinc-500">Diagnostic Environnemental IA</div>
-            <p className="mt-2 text-sm leading-relaxed text-zinc-100">{displayedMatch.headlineSummary}</p>
-            <p className="mt-2 text-xs text-zinc-400">Murs scannés : {effWall.visualSummary}</p>
-          </div>
-
-          <div className="print-card rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase text-emerald-400">
-              <HandCoins className="h-3.5 w-3.5" />
-              <span>Levier de négociation Casablanca</span>
-            </div>
-            <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">{displayedMatch.negotiationTip}</p>
-          </div>
-        </div>
-      </div>
-
-      <section className="space-y-3">
-        <h2 className="font-mono text-xs uppercase tracking-wider text-zinc-400">
-          Compatibilité par pathologie (Référentiel OMS)
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {displayedMatch.conditionAlerts.map((alert) => {
-            const Icon = alert.status === "safe" ? CheckCircle2 : alert.status === "warning" ? AlertTriangle : XCircle;
-            const style =
-              alert.status === "safe"
-                ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-400"
-                : alert.status === "warning"
-                ? "border-amber-500/30 bg-amber-500/5 text-amber-400"
-                : "border-red-500/30 bg-red-500/5 text-red-400";
-
-            return (
-              <div key={alert.condition} className={`print-card rounded-xl border p-4 ${style}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-white">{alert.condition}</span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-current/30 px-2 py-0.5 font-mono text-[10px]">
-                    <Icon className="h-3 w-3" />
-                    {alert.badgeText}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-300">{alert.reason}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="print-card rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
-        <h2 className="mb-3 font-mono text-xs uppercase tracking-wider text-zinc-400">
-          Commodités à proximité (OpenStreetMap Live)
-        </h2>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {scan.amenities.map((a, idx) => (
-            <div
-              key={idx}
-              className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
-            >
-              <span className="font-medium text-zinc-200">{a.name}</span>
-              <span className="font-mono text-emerald-400">{a.distanceM} m</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <CertificateQR
-        scanId={scan.id}
-        title={scan.title}
-        neighborhood={scan.neighborhood}
-        score={displayedMatch.personalMatchScore}
-        verdict={displayedMatch.verdict}
-      />
-
-      <div className="flex flex-wrap gap-3 print:hidden">
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-xs font-bold text-zinc-950 hover:bg-zinc-200"
-        >
-          <Printer className="h-4 w-4" />
-          <span>Exporter Certificat PDF</span>
-        </button>
-        <Link
-          href="/explore"
-          className="rounded-xl border border-zinc-800 bg-zinc-900 px-5 py-3 text-xs font-semibold text-zinc-200 hover:border-zinc-600"
-        >
-          Explorer la carte Casablanca →
-        </Link>
       </div>
     </div>
   );
@@ -308,7 +384,13 @@ function ReportContent() {
 
 export default function ReportPage() {
   return (
-    <Suspense fallback={<div className="py-20 text-center font-mono text-xs text-zinc-500">Chargement...</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-[100dvh] items-center justify-center bg-[#0D0F14] text-xs text-white/50">
+          Chargement du certificat...
+        </div>
+      }
+    >
       <ReportContent />
     </Suspense>
   );
