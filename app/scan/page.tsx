@@ -3,12 +3,17 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Activity,
   ArrowLeft,
+  AudioLines,
+  Check,
   LocateFixed,
   Loader2,
-  Zap,
-  Wifi,
   MapPin,
+  Navigation,
+  Signal,
+  Wifi,
+  Zap,
 } from "lucide-react";
 import {
   AcousticAnalysis,
@@ -21,21 +26,36 @@ import { getSavedProfile, saveScanAsync } from "@/lib/storage";
 import SolarRadar from "@/components/SolarRadar";
 import AcousticLab from "@/components/AcousticLab";
 import Room360Scanner from "@/components/Room360Scanner";
+import {
+  CascadeExit,
+  OrbitPopIcon,
+  SCAN_STEP_LABELS,
+  ScanCameraStage,
+  ScanHeroPill,
+  ScanMotionProvider,
+  ScanProgressBadge,
+  ScanSensorOrb,
+  ScanStepNum,
+  StackedStepPills,
+  StepChrome,
+  useScanCameraController,
+} from "@/components/ScanMotion";
 
 type GpsStatus = "idle" | "locating" | "locked" | "error";
-type StepNum = 1 | 2 | 3 | 4 | 5;
-
-const STEP_LABELS: Record<StepNum, string> = {
-  1: "Position GPS",
-  2: "Boussole Soleil",
-  3: "Acoustique",
-  4: "Murs 360°",
-  5: "Réseau",
-};
 
 export default function ScanPage() {
   const router = useRouter();
-  const [step, setStep] = useState<StepNum>(1);
+  const {
+    step,
+    phase,
+    direction,
+    transitionSeq,
+    reducedMotion,
+    goToStep,
+    beginCascadeExit,
+    cancelCascadeExit,
+  } = useScanCameraController(1);
+
   const [title, setTitle] = useState("Appartement Visité — Casablanca");
   const [neighborhood, setNeighborhood] = useState("Ben M'Sick / FSBM");
   const [coords, setCoords] = useState({ lat: 33.5621, lng: -7.5412 });
@@ -153,7 +173,7 @@ export default function ScanPage() {
       outdoorHumidity,
       solarScore: score,
     });
-    setStep(3);
+    goToStep(3, "dolly");
   };
 
   const runNetworkTest = async () => {
@@ -203,46 +223,61 @@ export default function ScanPage() {
     const targetCoords = override?.coords || coords;
 
     setGenerating(true);
-    const { profile, customNote } = getSavedProfile();
+    beginCascadeExit();
 
-    const neighRes = await fetch("/api/neighborhood", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(targetCoords),
-    }).then((r) => r.json());
-
-    const healthRes = await fetch("/api/health-match", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        solar,
-        acoustic,
-        wall,
-        network,
-        profile,
-        customNote,
-        amenities: neighRes.amenities || [],
-      }),
-    }).then((r) => r.json());
-
-    const id = `scan-${Date.now()}`;
-    await saveScanAsync({
-      id,
-      title: override?.title || title,
-      neighborhood: override?.neighborhood || neighborhood,
-      lat: targetCoords.lat,
-      lng: targetCoords.lng,
-      createdAt: new Date().toISOString(),
-      profile,
-      customNote,
-      solar,
-      acoustic,
-      wall,
-      network,
-      amenities: neighRes.amenities || [],
-      healthMatch: healthRes,
+    const minCascadeWait = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, reducedMotion ? 260 : 880);
     });
-    router.push(`/report?id=${id}`);
+
+    try {
+      const { profile, customNote } = getSavedProfile();
+
+      const neighRes = await fetch("/api/neighborhood", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(targetCoords),
+      }).then((r) => r.json());
+
+      const healthRes = await fetch("/api/health-match", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          solar,
+          acoustic,
+          wall,
+          network,
+          profile,
+          customNote,
+          amenities: neighRes.amenities || [],
+        }),
+      }).then((r) => r.json());
+
+      const id = `scan-${Date.now()}`;
+      await Promise.all([
+        saveScanAsync({
+          id,
+          title: override?.title || title,
+          neighborhood: override?.neighborhood || neighborhood,
+          lat: targetCoords.lat,
+          lng: targetCoords.lng,
+          createdAt: new Date().toISOString(),
+          profile,
+          customNote,
+          solar,
+          acoustic,
+          wall,
+          network,
+          amenities: neighRes.amenities || [],
+          healthMatch: healthRes,
+        }),
+        minCascadeWait,
+      ]);
+
+      router.push(`/report?id=${id}`);
+    } catch {
+      cancelCascadeExit();
+      setGenerating(false);
+    }
   };
 
   const runInstantDemo = () => {
@@ -279,7 +314,7 @@ export default function ScanPage() {
 
   const handleBack = () => {
     if (step > 1) {
-      setStep((step - 1) as StepNum);
+      goToStep((step - 1) as ScanStepNum, "dolly");
     } else {
       router.push("/");
     }
@@ -287,341 +322,515 @@ export default function ScanPage() {
 
   const allSensorsReady = Boolean(solarResult && acousticResult && wallResult && networkResult);
 
+  const completedSteps: Partial<Record<ScanStepNum, boolean>> = {
+    1: gpsStatus === "locked",
+    2: Boolean(solarResult),
+    3: Boolean(acousticResult),
+    4: Boolean(wallResult),
+    5: Boolean(networkResult),
+  };
+
+  const activeMetricChip =
+    step === 1
+      ? gpsStatus === "locked" && gpsAccuracy !== null
+        ? `±${gpsAccuracy}m`
+        : null
+      : step === 2
+      ? `${((Math.round(azimuth) % 360) + 360) % 360}°`
+      : step === 3
+      ? acousticResult
+        ? `${acousticResult.ambientDb} dB`
+        : null
+      : step === 4
+      ? wallResult
+        ? `${wallResult.wallScore}/100`
+        : null
+      : networkResult
+      ? `${networkResult.downloadMbps} Mbps`
+      : null;
+
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
-      {/* Main Mobile-First Vertical Canvas */}
-      <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col bg-[#0D0F14] sm:min-h-[800px] sm:max-w-[430px] sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:bg-[#13161D]/70 sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
-        {/* Top Bar: Frosted Back + 5-Step Progress + Frosted Demo */}
-        <header className="flex items-center justify-between gap-3 px-5 pt-5">
-          <button
-            type="button"
-            onClick={handleBack}
-            aria-label="Retour"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
-          >
-            <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
-          </button>
+    <ScanMotionProvider
+      step={step}
+      phase={phase}
+      direction={direction}
+      transitionSeq={transitionSeq}
+    >
+      <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
+        {/* Main Mobile-First Vertical Canvas */}
+        <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#0D0F14] sm:min-h-[800px] sm:max-w-[430px] sm:overflow-hidden sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:bg-[#13161D]/70 sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
+          {/* Top Bar: Frosted Back + 5-Step Progress Track with Gliding Anchor C + Frosted Demo */}
+          <header className="relative z-40 flex items-center justify-between gap-3 px-5 pt-5">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Retour"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
+            </button>
 
-          <div className="flex flex-1 flex-col items-center gap-2">
-            <div className="flex w-full max-w-[180px] items-center gap-1.5">
-              {([1, 2, 3, 4, 5] as StepNum[]).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setStep(n)}
-                  aria-label={STEP_LABELS[n]}
-                  className={`h-1 flex-1 rounded-full transition-all ${
-                    n === step
-                      ? "bg-white"
-                      : n < step
-                      ? "bg-white/45"
-                      : "bg-white/15"
-                  }`}
-                />
-              ))}
-            </div>
-            <span className="text-[11px] font-medium tracking-wide text-white/55">
-              {step}/5 · {STEP_LABELS[step]}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={runInstantDemo}
-            disabled={generating}
-            aria-label="Démo Rapide"
-            title="Démo Rapide"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95 disabled:opacity-50"
-          >
-            {generating ? (
-              <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
-            ) : (
-              <Zap className="h-[18px] w-[18px]" strokeWidth={1.75} />
-            )}
-          </button>
-        </header>
-
-        {/* Active Step Centered Body */}
-        <div className="flex flex-1 flex-col justify-center px-5 pb-8 pt-6">
-          {/* STEP 1: POSITION GPS */}
-          {step === 1 && (
-            <div key="step-1" className="step-enter flex flex-col gap-6">
-              <div className="flex flex-col items-center text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
-                  {gpsStatus === "locating" || resolvingAddress ? (
-                    <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
-                  ) : (
-                    <MapPin className="h-7 w-7" strokeWidth={1.75} />
-                  )}
-                </div>
-
-                <div className="mt-5 text-[40px] font-bold leading-none tracking-[-0.03em] text-white">
-                  {gpsStatus === "locked" && gpsAccuracy !== null
-                    ? `±${gpsAccuracy} m`
-                    : gpsStatus === "locating"
-                    ? "..."
-                    : "GPS"}
-                </div>
-
-                <div className="mt-2.5 inline-flex items-center gap-2 text-xs text-white/60">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      gpsStatus === "locked"
-                        ? "bg-[#10B981]"
-                        : gpsStatus === "locating"
-                        ? "animate-pulse bg-white/50"
-                        : "bg-white/30"
+            <div className="flex flex-1 flex-col items-center gap-1.5">
+              <div className="flex w-full max-w-[196px] items-center gap-1.5">
+                {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => goToStep(n)}
+                    aria-label={SCAN_STEP_LABELS[n]}
+                    className={`h-1 flex-1 rounded-full transition-colors ${
+                      n === step
+                        ? "bg-white"
+                        : n < step || completedSteps[n]
+                        ? "bg-[#10B981]/75"
+                        : "bg-white/15"
                     }`}
                   />
-                  <span>
-                    {gpsStatus === "locating"
-                      ? "Acquisition GPS..."
-                      : resolvingAddress
-                      ? "Identification du quartier..."
-                      : gpsStatus === "locked"
-                      ? "Position détectée"
-                      : "Position par défaut"}
-                  </span>
-                </div>
+                ))}
               </div>
 
-              {/* Minimal Frosted Inputs */}
-              <div className="space-y-2.5">
-                <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
-                  <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
-                    Quartier
-                  </label>
-                  <input
-                    type="text"
-                    value={neighborhood}
-                    onChange={(e) => {
-                      neighborhoodEditedRef.current = true;
-                      setNeighborhood(e.target.value);
-                    }}
-                    className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
-                  />
-                </div>
-
-                <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
-                  <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
-                    Logement
-                  </label>
-                  <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {gpsError && <p className="text-center text-xs text-white/55">{gpsError}</p>}
-
-              <div className="flex flex-col gap-2.5 pt-2">
-                {gpsStatus === "locked" ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setStep(2)}
-                      className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
-                    >
-                      Continuer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => locateUser(true)}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
-                    >
-                      <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
-                      <span>Actualiser ma position</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => locateUser(true)}
-                      disabled={gpsStatus === "locating"}
-                      className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
-                    >
-                      <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
-                      <span>Localiser ma position</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStep(2)}
-                      className="flex h-12 w-full items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
-                    >
-                      Continuer
-                    </button>
-                  </>
-                )}
+              {/* Anchor C (layoutId="scan-progress-badge"): Glides horizontally across active step slots */}
+              <div className="grid h-5 w-full max-w-[210px] grid-cols-5 items-center">
+                {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => (
+                  <div
+                    key={n}
+                    className={`flex items-center ${
+                      n === 1 ? "justify-start" : n === 5 ? "justify-end" : "justify-center"
+                    }`}
+                  >
+                    {n === step && (
+                      <ScanProgressBadge step={step} metricChip={activeMetricChip} />
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
-          )}
 
-          {/* STEP 2: BOUSSOLE SOLEIL */}
-          {step === 2 && (
-            <div key="step-2" className="step-enter flex flex-col gap-6">
-              <SolarRadar
-                azimuth={azimuth}
-                windKmh={windKmh}
-                outdoorHumidity={outdoorHumidity}
-                onChangeAzimuth={setAzimuth}
-              />
-
-              <button
-                type="button"
-                onClick={confirmSolar}
-                className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
-              >
-                Continuer
-              </button>
-            </div>
-          )}
-
-          {/* STEP 3: ACOUSTIQUE */}
-          {step === 3 && (
-            <div key="step-3" className="step-enter flex flex-col gap-4">
-              <AcousticLab result={acousticResult} onComplete={setAcousticResult} />
-
-              {acousticResult && (
-                <button
-                  type="button"
-                  onClick={() => setStep(4)}
-                  className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
-                >
-                  Continuer
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* STEP 4: MURS 360° */}
-          {step === 4 && (
-            <div key="step-4" className="step-enter flex flex-col gap-4">
-              <Room360Scanner result={wallResult} onComplete={setWallResult} />
-
-              {wallResult ? (
-                <button
-                  type="button"
-                  onClick={() => setStep(5)}
-                  className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
-                >
-                  Continuer
-                </button>
+            <button
+              type="button"
+              onClick={runInstantDemo}
+              disabled={generating}
+              aria-label="Démo Rapide"
+              title="Démo Rapide"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95 disabled:opacity-50"
+            >
+              {generating ? (
+                <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWallResult({
-                      humidityRisk: 34,
-                      moldDetected: false,
-                      fissuresDetected: false,
-                      cracksDetected: false,
-                      coverageDeg: 360,
-                      framesAnalyzed: 6,
-                      visualSummary: "Contrôle rapide : enduit sain sans infiltration visible.",
-                      wallScore: 76,
-                    });
-                    setStep(5);
-                  }}
-                  className="py-2 text-center text-xs font-medium text-white/45 transition hover:text-white/80"
-                >
-                  Passer cette étape
-                </button>
+                <Zap className="h-[18px] w-[18px]" strokeWidth={1.75} />
               )}
-            </div>
-          )}
+            </button>
+          </header>
 
-          {/* STEP 5: RÉSEAU */}
-          {step === 5 && (
-            <div key="step-5" className="step-enter flex flex-col gap-6">
-              <div className="flex flex-col items-center text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
-                  {testingNet ? (
-                    <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
+          {/* Tactile Stacked Step Pills + Per-Letter Kinetic Title + Opposing-Diagonal Micro-Icons */}
+          <div className="relative z-30 px-5">
+            <StackedStepPills
+              completedSteps={completedSteps}
+              onSelectStep={(target) => goToStep(target)}
+            />
+          </div>
+
+          {/* 2.5D Virtual Camera Rig Stage */}
+          <ScanCameraStage className="flex flex-1 flex-col justify-center px-5 pb-8 pt-3">
+            {/* STEP 1: POSITION GPS */}
+            {step === 1 && (
+              <div key="step-1" className="flex flex-col gap-5">
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative flex items-center justify-center">
+                    <OrbitPopIcon
+                      delay={0.18}
+                      originOffset={{ x: 16, y: 12 }}
+                      initialRotate={-18}
+                      className="pointer-events-none absolute -left-8 -top-1 z-20"
+                    >
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#141821]/95 text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                        <LocateFixed className="h-3.5 w-3.5" strokeWidth={2} />
+                      </span>
+                    </OrbitPopIcon>
+
+                    <OrbitPopIcon
+                      delay={0.25}
+                      originOffset={{ x: -16, y: -12 }}
+                      initialRotate={18}
+                      className="pointer-events-none absolute -bottom-1 -right-8 z-20"
+                    >
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border bg-[#141821]/95 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+                          gpsStatus === "locked"
+                            ? "border-[#10B981]/50 text-[#10B981]"
+                            : "border-white/[0.16] text-white/80"
+                        }`}
+                      >
+                        {gpsStatus === "locked" ? (
+                          <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+                        ) : (
+                          <Navigation className="h-3.5 w-3.5" strokeWidth={2} />
+                        )}
+                      </span>
+                    </OrbitPopIcon>
+
+                    <StepChrome delay={0.02}>
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
+                        {gpsStatus === "locating" || resolvingAddress ? (
+                          <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
+                        ) : (
+                          <MapPin className="h-7 w-7" strokeWidth={1.75} />
+                        )}
+                      </div>
+                    </StepChrome>
+                  </div>
+
+                  <StepChrome delay={0.05}>
+                    <div className="mt-4 text-[40px] font-bold leading-none tracking-[-0.03em] text-white">
+                      {gpsStatus === "locked" && gpsAccuracy !== null
+                        ? `±${gpsAccuracy} m`
+                        : gpsStatus === "locating"
+                        ? "..."
+                        : "GPS"}
+                    </div>
+
+                    <div className="mt-2.5 inline-flex items-center gap-2 text-xs text-white/60">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          gpsStatus === "locked"
+                            ? "bg-[#10B981]"
+                            : gpsStatus === "locating"
+                            ? "animate-pulse bg-white/50"
+                            : "bg-white/30"
+                        }`}
+                      />
+                      <span>
+                        {gpsStatus === "locating"
+                          ? "Acquisition GPS..."
+                          : resolvingAddress
+                          ? "Identification du quartier..."
+                          : gpsStatus === "locked"
+                          ? "Position détectée"
+                          : "Position par défaut"}
+                      </span>
+                    </div>
+                  </StepChrome>
+                </div>
+
+                {/* Minimal Frosted Inputs */}
+                <StepChrome delay={0.07} className="space-y-2.5">
+                  <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
+                    <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
+                      Quartier
+                    </label>
+                    <input
+                      type="text"
+                      value={neighborhood}
+                      onChange={(e) => {
+                        neighborhoodEditedRef.current = true;
+                        setNeighborhood(e.target.value);
+                      }}
+                      className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
+                    <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
+                      Logement
+                    </label>
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
+                    />
+                  </div>
+                </StepChrome>
+
+                {gpsError && <p className="text-center text-xs text-white/55">{gpsError}</p>}
+
+                {/* Anchor A (`scan-hero-pill`) + Docked Anchor B (`scan-sensor-orb`) */}
+                <div className="flex flex-col gap-2.5 pt-1">
+                  {gpsStatus === "locked" ? (
+                    <>
+                      <ScanHeroPill
+                        as="button"
+                        variant="solid"
+                        impulseKey="step-1-locked"
+                        onClick={() => goToStep(2, "zoom-through")}
+                        className="flex h-[52px] w-full pl-5 pr-2.5 text-[15px] font-semibold"
+                        innerClassName="justify-between gap-2"
+                      >
+                        <span className="w-8 shrink-0" aria-hidden="true" />
+                        <span>Continuer</span>
+                        <ScanSensorOrb size="sm" tone="obsidian">
+                          <MapPin className="h-4 w-4" strokeWidth={1.9} />
+                        </ScanSensorOrb>
+                      </ScanHeroPill>
+                      <StepChrome delay={0.1}>
+                        <button
+                          type="button"
+                          onClick={() => locateUser(true)}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+                        >
+                          <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
+                          <span>Actualiser ma position</span>
+                        </button>
+                      </StepChrome>
+                    </>
                   ) : (
-                    <Wifi className="h-7 w-7" strokeWidth={1.75} />
+                    <>
+                      <ScanHeroPill
+                        as="button"
+                        variant="solid"
+                        impulseKey="step-1-locate"
+                        onClick={() => locateUser(true)}
+                        disabled={gpsStatus === "locating"}
+                        className="flex h-[52px] w-full pl-5 pr-2.5 text-[15px] font-semibold"
+                        innerClassName="justify-between gap-2"
+                      >
+                        <span className="w-8 shrink-0" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-2">
+                          <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
+                          <span>Localiser ma position</span>
+                        </span>
+                        <ScanSensorOrb size="sm" tone="obsidian" pulse={gpsStatus === "locating"}>
+                          {gpsStatus === "locating" ? (
+                            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.9} />
+                          ) : (
+                            <MapPin className="h-4 w-4" strokeWidth={1.9} />
+                          )}
+                        </ScanSensorOrb>
+                      </ScanHeroPill>
+                      <StepChrome delay={0.1}>
+                        <button
+                          type="button"
+                          onClick={() => goToStep(2, "zoom-through")}
+                          className="flex h-12 w-full items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+                        >
+                          Continuer
+                        </button>
+                      </StepChrome>
+                    </>
                   )}
                 </div>
-
-                <div className="mt-5 text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
-                  {networkResult ? `${networkResult.downloadMbps}` : "--"}{" "}
-                  <span className="text-xl font-medium text-white/50">Mbps</span>
-                </div>
-
-                <p className="mt-2 text-xs text-white/55">
-                  {testingNet
-                    ? "Mesure 4G/5G en cours..."
-                    : networkResult
-                    ? `Signal ${networkResult.effectiveType}`
-                    : "Débit & latence indoor"}
-                </p>
               </div>
+            )}
 
-              {networkResult && (
-                <div className="grid grid-cols-3 pt-1 text-center">
-                  <div>
-                    <div className="text-lg font-semibold text-white">
-                      {networkResult.downloadMbps} Mbps
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-white/45">Débit</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-semibold text-white">{networkResult.pingMs} ms</div>
-                    <div className="mt-0.5 text-[11px] text-white/45">Latence</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-semibold text-white">
-                      {networkResult.effectiveType}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-white/45">Signal</div>
-                  </div>
-                </div>
-              )}
+            {/* STEP 2: BOUSSOLE SOLEIL */}
+            {step === 2 && (
+              <div key="step-2" className="flex flex-col gap-5">
+                <SolarRadar
+                  azimuth={azimuth}
+                  windKmh={windKmh}
+                  outdoorHumidity={outdoorHumidity}
+                  onChangeAzimuth={setAzimuth}
+                />
 
-              <div className="flex flex-col gap-2.5 pt-2">
-                {networkResult ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => finalizeScan()}
-                      disabled={generating || !allSensorsReady}
-                      className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-50"
-                    >
-                      {generating && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
-                      <span>{generating ? "Génération..." : "Générer le rapport"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={runNetworkTest}
-                      disabled={testingNet}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] disabled:opacity-50"
-                    >
-                      <span>Relancer le test</span>
-                    </button>
-                  </>
-                ) : (
+                <StepChrome delay={0.12}>
                   <button
                     type="button"
-                    onClick={runNetworkTest}
-                    disabled={testingNet}
-                    className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99] disabled:opacity-60"
+                    onClick={confirmSolar}
+                    className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.98]"
                   >
-                    {testingNet ? (
-                      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-                    ) : (
-                      <Wifi className="h-4 w-4" strokeWidth={1.75} />
-                    )}
-                    <span>{testingNet ? "Test en cours..." : "Lancer le test"}</span>
+                    Continuer
                   </button>
+                </StepChrome>
+              </div>
+            )}
+
+            {/* STEP 3: ACOUSTIQUE */}
+            {step === 3 && (
+              <div key="step-3" className="flex flex-col gap-4">
+                <AcousticLab result={acousticResult} onComplete={setAcousticResult} />
+
+                {acousticResult && (
+                  <ScanHeroPill
+                    as="button"
+                    variant="solid"
+                    impulseKey="step-3-acoustic-next"
+                    onClick={() => goToStep(4, "zoom-through")}
+                    className="flex h-[52px] w-full pl-5 pr-2.5 text-[15px] font-semibold"
+                    innerClassName="justify-between gap-2"
+                  >
+                    <span className="w-8 shrink-0" aria-hidden="true" />
+                    <span>Continuer</span>
+                    <ScanSensorOrb size="sm" tone="obsidian">
+                      <AudioLines className="h-4 w-4" strokeWidth={1.9} />
+                    </ScanSensorOrb>
+                  </ScanHeroPill>
                 )}
               </div>
-            </div>
-          )}
+            )}
+
+            {/* STEP 4: MURS 360° */}
+            {step === 4 && (
+              <div key="step-4" className="flex flex-col gap-4">
+                <Room360Scanner result={wallResult} onComplete={setWallResult} />
+
+                {wallResult ? (
+                  <StepChrome delay={0.1}>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(5, "zoom-through")}
+                      className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.98]"
+                    >
+                      Continuer
+                    </button>
+                  </StepChrome>
+                ) : (
+                  <StepChrome delay={0.1}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWallResult({
+                          humidityRisk: 34,
+                          moldDetected: false,
+                          fissuresDetected: false,
+                          cracksDetected: false,
+                          coverageDeg: 360,
+                          framesAnalyzed: 6,
+                          visualSummary: "Contrôle rapide : enduit sain sans infiltration visible.",
+                          wallScore: 76,
+                        });
+                        goToStep(5, "zoom-through");
+                      }}
+                      className="w-full py-2 text-center text-xs font-medium text-white/45 transition hover:text-white/80"
+                    >
+                      Passer cette étape
+                    </button>
+                  </StepChrome>
+                )}
+              </div>
+            )}
+
+            {/* STEP 5: RÉSEAU */}
+            {step === 5 && (
+              <div key="step-5" className="flex flex-col gap-6">
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative flex items-center justify-center">
+                    <OrbitPopIcon
+                      delay={0.22}
+                      originOffset={{ x: 16, y: 12 }}
+                      initialRotate={-18}
+                      className="pointer-events-none absolute -left-10 -top-1 z-20"
+                    >
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2 py-1 text-[10px] font-semibold text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                        <Signal className="h-3 w-3" strokeWidth={2} />
+                        <span>{networkResult ? networkResult.effectiveType : "5G"}</span>
+                      </span>
+                    </OrbitPopIcon>
+
+                    <OrbitPopIcon
+                      delay={0.29}
+                      originOffset={{ x: -16, y: -12 }}
+                      initialRotate={18}
+                      className="pointer-events-none absolute -bottom-1 -right-10 z-20"
+                    >
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2 py-1 text-[10px] font-semibold text-white/85 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                        <Activity className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
+                        <span>{networkResult ? `${networkResult.pingMs} ms` : "Ping"}</span>
+                      </span>
+                    </OrbitPopIcon>
+
+                    {/* Anchor B (`layoutId="scan-sensor-orb"`): Docked as final 64px Network Signal Orb */}
+                    <ScanSensorOrb
+                      size="lg"
+                      tone={networkResult ? "emerald" : "glass"}
+                      pulse={testingNet}
+                    >
+                      {testingNet ? (
+                        <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
+                      ) : (
+                        <Wifi className="h-7 w-7" strokeWidth={1.75} />
+                      )}
+                    </ScanSensorOrb>
+                  </div>
+
+                  <StepChrome delay={0.04}>
+                    <div className="mt-5 text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+                      {networkResult ? `${networkResult.downloadMbps}` : "--"}{" "}
+                      <span className="text-xl font-medium text-white/50">Mbps</span>
+                    </div>
+
+                    <p className="mt-2 text-xs text-white/55">
+                      {testingNet
+                        ? "Mesure 4G/5G en cours..."
+                        : networkResult
+                        ? `Signal ${networkResult.effectiveType}`
+                        : "Débit & latence indoor"}
+                    </p>
+                  </StepChrome>
+                </div>
+
+                {networkResult && (
+                  <StepChrome delay={0.06} className="grid grid-cols-3 pt-1 text-center">
+                    <div>
+                      <div className="text-lg font-semibold text-white">
+                        {networkResult.downloadMbps} Mbps
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-white/45">Débit</div>
+                    </div>
+                    <div>
+                      <div className="text-lg font-semibold text-white">{networkResult.pingMs} ms</div>
+                      <div className="mt-0.5 text-[11px] text-white/45">Latence</div>
+                    </div>
+                    <div>
+                      <div className="text-lg font-semibold text-white">
+                        {networkResult.effectiveType}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-white/45">Signal</div>
+                    </div>
+                  </StepChrome>
+                )}
+
+                {/* Anchor A (`layoutId="scan-hero-pill"`): Final Network Test / Generate Report Pill */}
+                <div className="flex flex-col gap-2.5 pt-2">
+                  {networkResult ? (
+                    <>
+                      <ScanHeroPill
+                        as="button"
+                        variant="solid"
+                        impulseKey="step-5-generate"
+                        onClick={() => finalizeScan()}
+                        disabled={generating || !allSensorsReady}
+                        className="flex h-[52px] w-full px-6 text-[15px] font-semibold"
+                      >
+                        {generating && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
+                        <span>{generating ? "Génération..." : "Générer le rapport"}</span>
+                      </ScanHeroPill>
+                      <StepChrome delay={0.09}>
+                        <button
+                          type="button"
+                          onClick={runNetworkTest}
+                          disabled={testingNet}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] disabled:opacity-50"
+                        >
+                          <span>Relancer le test</span>
+                        </button>
+                      </StepChrome>
+                    </>
+                  ) : (
+                    <ScanHeroPill
+                      as="button"
+                      variant="solid"
+                      impulseKey="step-5-test"
+                      onClick={runNetworkTest}
+                      disabled={testingNet}
+                      className="flex h-[52px] w-full px-6 text-[15px] font-semibold"
+                    >
+                      {testingNet ? (
+                        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                      ) : (
+                        <Wifi className="h-4 w-4" strokeWidth={1.75} />
+                      )}
+                      <span>{testingNet ? "Test en cours..." : "Lancer le test"}</span>
+                    </ScanHeroPill>
+                  )}
+                </div>
+              </div>
+            )}
+          </ScanCameraStage>
+
+          {/* Gravity Unstack Cascade Exit + Clean DarSense Emblem Lockup before routing to /report */}
+          <CascadeExit active={phase === "cascade-exit"} />
         </div>
       </div>
-    </div>
+    </ScanMotionProvider>
   );
 }

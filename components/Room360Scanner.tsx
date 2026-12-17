@@ -3,13 +3,21 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Camera,
+  Check,
   Video,
   Loader2,
   RotateCw,
+  Sparkles,
   X,
   RefreshCw,
 } from "lucide-react";
 import { WallAnalysis } from "@/lib/types";
+import {
+  OrbitPopIcon,
+  ScanHeroPill,
+  ScanSensorOrb,
+  StepChrome,
+} from "@/components/ScanMotion";
 
 interface Props {
   result: WallAnalysis | null;
@@ -549,9 +557,14 @@ export default function Room360Scanner({ result, onComplete }: Props) {
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - progress / 100);
 
+  const showHeroOrProcessing =
+    mode !== "camera" && (!result || mode === "extracting" || mode === "analyzing");
+  const showResults =
+    mode !== "camera" && Boolean(result) && mode !== "extracting" && mode !== "analyzing";
+
   return (
     <div className="flex flex-col gap-5">
-      {/* Live Camera AR 360° View */}
+      {/* Branch 1: Live Camera AR 360° View — <video> strictly isolated from any blur or unmount delay */}
       {mode === "camera" && (
         <div className="relative overflow-hidden rounded-3xl border border-white/[0.14] bg-black">
           <video
@@ -564,10 +577,20 @@ export default function Room360Scanner({ result, onComplete }: Props) {
 
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.16] bg-black/45 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-xl">
-                <RotateCw className="h-3 w-3 animate-spin" strokeWidth={1.75} />
-                <span>{trackingSource === "gyro" ? "Gyroscope 360°" : "Guidage 360°"}</span>
-              </span>
+              <div className="flex items-center gap-2">
+                <ScanSensorOrb size="sm" tone="obsidian" pulse>
+                  <Camera className="h-3.5 w-3.5" strokeWidth={1.9} />
+                </ScanSensorOrb>
+                <ScanHeroPill
+                  as="div"
+                  variant="glass"
+                  impulseKey="step-4-camera"
+                  className="inline-flex h-8 bg-black/45 px-3 text-[11px] font-medium"
+                >
+                  <RotateCw className="h-3 w-3 animate-spin" strokeWidth={1.75} />
+                  <span>{trackingSource === "gyro" ? "Gyroscope 360°" : "Guidage 360°"}</span>
+                </ScanHeroPill>
+              </div>
               <button
                 type="button"
                 onClick={cancelCameraScan}
@@ -635,34 +658,76 @@ export default function Room360Scanner({ result, onComplete }: Props) {
         </div>
       )}
 
-      {/* Idle / Extraction / Analyzing Hero */}
-      {mode !== "camera" && !result && (
+      {/* Branch 2: Idle / Extraction / Analyzing Hero — Anchor B scales up to 80px orb, Anchor A docks as vision status bar */}
+      {showHeroOrProcessing && (
         <div className="flex flex-col items-center gap-4 py-2 text-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
-            {mode === "extracting" || mode === "analyzing" ? (
-              <Loader2 className="h-8 w-8 animate-spin" strokeWidth={1.75} />
-            ) : (
-              <Camera className="h-8 w-8" strokeWidth={1.75} />
-            )}
+          <div className="relative flex items-center justify-center">
+            <OrbitPopIcon
+              delay={0.22}
+              originOffset={{ x: 16, y: 12 }}
+              initialRotate={-18}
+              className="pointer-events-none absolute -left-8 -top-1 z-20"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#141821]/95 text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
+              </span>
+            </OrbitPopIcon>
+
+            <OrbitPopIcon
+              delay={0.29}
+              originOffset={{ x: -16, y: -12 }}
+              initialRotate={18}
+              className="pointer-events-none absolute -bottom-1 -right-8 z-20"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#141821]/95 text-white/85 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                <RotateCw className="h-3.5 w-3.5" strokeWidth={2} />
+              </span>
+            </OrbitPopIcon>
+
+            <ScanSensorOrb
+              size="xl"
+              tone={mode === "extracting" || mode === "analyzing" ? "emerald" : "glass"}
+              pulse={mode === "extracting" || mode === "analyzing"}
+            >
+              {mode === "extracting" || mode === "analyzing" ? (
+                <Loader2 className="h-8 w-8 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <Camera className="h-8 w-8" strokeWidth={1.75} />
+              )}
+            </ScanSensorOrb>
           </div>
-          <div>
-            <div className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white">
-              {mode === "extracting" ? `${progress}%` : "360°"}
+
+          <div className="flex flex-col items-center">
+            <StepChrome delay={0.04}>
+              <div className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white">
+                {mode === "extracting" ? `${progress}%` : "360°"}
+              </div>
+            </StepChrome>
+
+            <div className="mt-2.5 flex justify-center">
+              <ScanHeroPill
+                as="div"
+                variant="glass"
+                impulseKey={`step-4-${mode}`}
+                className="inline-flex h-9 px-4 text-xs font-medium text-white/80"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                <span>
+                  {mode === "extracting"
+                    ? "Extraction des 4 vues nettes..."
+                    : mode === "analyzing"
+                    ? "Analyse IA Gemini en cours..."
+                    : "4 secteurs • Humidité & fissures"}
+                </span>
+              </ScanHeroPill>
             </div>
-            <p className="mt-2 text-xs text-white/55">
-              {mode === "extracting"
-                ? "Extraction des 4 vues nettes..."
-                : mode === "analyzing"
-                ? "Analyse IA Gemini en cours..."
-                : "4 secteurs • Humidité & fissures"}
-            </p>
           </div>
         </div>
       )}
 
       {/* Captured Keyframes Preview Strip */}
       {capturedFrames.length > 0 && mode !== "camera" && (
-        <div className="space-y-1.5">
+        <StepChrome delay={0.06} className="space-y-1.5">
           <div className="text-center text-[11px] text-white/45">
             {capturedFrames.length} vue{capturedFrames.length > 1 ? "s" : ""} capturée{capturedFrames.length > 1 ? "s" : ""}
           </div>
@@ -684,45 +749,63 @@ export default function Room360Scanner({ result, onComplete }: Props) {
               </div>
             ))}
           </div>
-        </div>
+        </StepChrome>
       )}
 
-      {/* Results View */}
-      {result && mode !== "camera" && mode !== "analyzing" && (
+      {/* Branch 3: Results View — Anchor B docks as emerald check orb, Anchor A holds active AI engine pill */}
+      {showResults && result && (
         <div className="space-y-5">
-          <div className="text-center">
-            <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
-              {result.wallScore}
-              <span className="text-xl font-medium text-white/45">/100</span>
+          <div className="flex flex-col items-center text-center">
+            <div className="mb-3 flex items-center justify-center">
+              <ScanSensorOrb size="md" tone="emerald">
+                <Check className="h-5 w-5" strokeWidth={2.4} />
+              </ScanSensorOrb>
             </div>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] px-3 py-1 text-[11px] text-white/75">
-              {result.engine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
-              <span>{result.engine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
+
+            <StepChrome delay={0.03}>
+              <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+                {result.wallScore}
+                <span className="text-xl font-medium text-white/45">/100</span>
+              </div>
+            </StepChrome>
+
+            <div className="mt-2.5 flex justify-center">
+              <ScanHeroPill
+                as="div"
+                variant="glass"
+                impulseKey="step-4-result"
+                className="inline-flex h-9 px-4 text-[11px] font-medium text-white/85"
+              >
+                {result.engine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
+                <span>{result.engine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
+              </ScanHeroPill>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 text-center">
-            <div>
-              <div className="text-lg font-semibold text-white">{result.humidityRisk}%</div>
-              <div className="mt-0.5 text-[11px] text-white/45">Humidité</div>
-            </div>
-            <div>
-              <div className="text-lg font-semibold text-white">
-                {result.moldDetected ? "Oui" : "Non"}
+          <StepChrome delay={0.06} className="space-y-4">
+            <div className="grid grid-cols-3 text-center">
+              <div>
+                <div className="text-lg font-semibold text-white">{result.humidityRisk}%</div>
+                <div className="mt-0.5 text-[11px] text-white/45">Humidité</div>
               </div>
-              <div className="mt-0.5 text-[11px] text-white/45">Moisissure</div>
-            </div>
-            <div>
-              <div className="text-lg font-semibold text-white">
-                {result.cracksDetected || result.fissuresDetected ? "Oui" : "Non"}
+              <div>
+                <div className="text-lg font-semibold text-white">
+                  {result.moldDetected ? "Oui" : "Non"}
+                </div>
+                <div className="mt-0.5 text-[11px] text-white/45">Moisissure</div>
               </div>
-              <div className="mt-0.5 text-[11px] text-white/45">Fissures</div>
+              <div>
+                <div className="text-lg font-semibold text-white">
+                  {result.cracksDetected || result.fissuresDetected ? "Oui" : "Non"}
+                </div>
+                <div className="mt-0.5 text-[11px] text-white/45">Fissures</div>
+              </div>
             </div>
-          </div>
 
-          <div className="rounded-2xl border border-white/[0.10] bg-white/[0.05] px-4 py-3 text-xs leading-relaxed text-white/80">
-            {result.visualSummary}
-          </div>
+            <div className="rounded-2xl border border-white/[0.10] bg-white/[0.05] px-4 py-3 text-xs leading-relaxed text-white/80">
+              {result.visualSummary}
+            </div>
+          </StepChrome>
         </div>
       )}
 
@@ -730,7 +813,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
 
       {/* Primary & Secondary Actions */}
       {mode !== "camera" && (
-        <div className="flex flex-col gap-2.5">
+        <StepChrome delay={0.08} className="flex flex-col gap-2.5">
           <button
             type="button"
             onClick={startLive360Scan}
@@ -763,7 +846,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
               />
             </label>
           )}
-        </div>
+        </StepChrome>
       )}
     </div>
   );

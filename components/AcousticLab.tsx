@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Volume2, Loader2, Hand } from "lucide-react";
+import { Volume2, Loader2, Hand, Mic, Check } from "lucide-react";
 import { AcousticAnalysis } from "@/lib/types";
+import {
+  OrbitPopIcon,
+  ScanHeroPill,
+  ScanSensorOrb,
+  StepChrome,
+} from "@/components/ScanMotion";
 
 interface Props {
   result: AcousticAnalysis | null;
@@ -234,7 +240,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
   return (
     <div className="flex flex-col items-center gap-5">
       {/* Live dB Hero */}
-      <div className="text-center">
+      <StepChrome delay={0.03} className="text-center">
         <div className="text-[48px] font-bold leading-none tracking-[-0.03em] text-white">
           {running ? liveDb : result?.ambientDb ?? "--"}{" "}
           <span className="text-xl font-medium text-white/50">dB</span>
@@ -254,29 +260,71 @@ export default function AcousticLab({ result, onComplete }: Props) {
           )}
           {phase === "idle" && <span>Seuil OMS nuit &lt; 45 dB</span>}
         </div>
-      </div>
+      </StepChrome>
 
-      {/* Minimalist Waveform Card + Live Level Bar */}
-      <div className="w-full space-y-2.5 overflow-hidden rounded-2xl border border-white/[0.10] bg-[#0D0F14] p-3">
-        <canvas
-          ref={canvasRef}
-          width={560}
-          height={110}
-          className="h-28 w-full rounded-xl bg-[#0D0F14]"
-        />
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-          <div
-            className={`h-full rounded-full transition-all duration-75 ${meterColor}`}
-            style={{ width: `${running || result ? meterPercent : 0}%` }}
-          />
-        </div>
+      {/* Minimalist Waveform Card + Live Level Bar + Orbiting Acoustic Micro-Badges */}
+      <div className="relative w-full">
+        <OrbitPopIcon
+          delay={0.22}
+          originOffset={{ x: 14, y: 12 }}
+          initialRotate={-18}
+          className="pointer-events-none absolute -left-2 -top-2.5 z-20"
+        >
+          <span
+            className={`flex h-7 w-7 items-center justify-center rounded-full border bg-[#141821]/95 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+              running
+                ? "border-[#10B981]/50 text-[#10B981]"
+                : "border-white/[0.16] text-white/80"
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" strokeWidth={2} />
+          </span>
+        </OrbitPopIcon>
+
+        <OrbitPopIcon
+          delay={0.29}
+          originOffset={{ x: -14, y: 12 }}
+          initialRotate={18}
+          className="pointer-events-none absolute -right-2 -top-2.5 z-20"
+        >
+          <span
+            className={`flex h-7 w-7 items-center justify-center rounded-full border bg-[#141821]/95 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+              result || clapDetected
+                ? "border-[#10B981]/50 text-[#10B981]"
+                : "border-white/[0.16] text-white/75"
+            }`}
+          >
+            {result ? (
+              <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+            ) : (
+              <Hand className="h-3.5 w-3.5" strokeWidth={2} />
+            )}
+          </span>
+        </OrbitPopIcon>
+
+        <StepChrome delay={0.06} className="w-full">
+          <div className="w-full space-y-2.5 overflow-hidden rounded-2xl border border-white/[0.10] bg-[#0D0F14] p-3">
+            <canvas
+              ref={canvasRef}
+              width={560}
+              height={110}
+              className="h-28 w-full rounded-xl bg-[#0D0F14]"
+            />
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+              <div
+                className={`h-full rounded-full transition-all duration-75 ${meterColor}`}
+                style={{ width: `${running || result ? meterPercent : 0}%` }}
+              />
+            </div>
+          </div>
+        </StepChrome>
       </div>
 
       {micError && <p className="text-center text-xs text-white/60">{micError}</p>}
 
       {/* 3-Column Borderless Results */}
       {result && (
-        <div className="grid w-full grid-cols-3 pt-1 text-center">
+        <StepChrome delay={0.04} className="grid w-full grid-cols-3 pt-1 text-center">
           <div>
             <div className="text-lg font-semibold text-white">{result.ambientDb} dB</div>
             <div className="mt-0.5 text-[11px] text-white/45">Ambiant</div>
@@ -289,29 +337,47 @@ export default function AcousticLab({ result, onComplete }: Props) {
             <div className="text-lg font-semibold text-white">{result.isolationGrade}</div>
             <div className="mt-0.5 text-[11px] text-white/45">Isolation</div>
           </div>
-        </div>
+        </StepChrome>
       )}
 
-      {/* Primary Action Button */}
-      <button
-        type="button"
-        onClick={startDiagnostic}
-        disabled={running}
-        className={`flex h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition active:scale-[0.99] disabled:opacity-50 ${
-          result
-            ? "border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl hover:bg-white/[0.14]"
-            : "bg-white text-[#0D0F14] hover:bg-white/90"
-        }`}
-      >
-        {running ? (
-          <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-        ) : (
-          <Volume2 className="h-4 w-4" strokeWidth={1.75} />
-        )}
-        <span>
-          {running ? "Mesure en cours..." : result ? "Refaire le test" : "Lancer le test"}
-        </span>
-      </button>
+      {/* Primary Action Button: holds Anchor A & Anchor B while awaiting measurement; yields to Step 3 Continuer once complete */}
+      {!result ? (
+        <ScanHeroPill
+          as="button"
+          variant="solid"
+          impulseKey="step-3-acoustic-start"
+          onClick={startDiagnostic}
+          disabled={running}
+          className="flex h-[52px] w-full pl-5 pr-2.5 text-[15px] font-semibold"
+          innerClassName="justify-between gap-2"
+        >
+          <span className="w-8 shrink-0" aria-hidden="true" />
+          <span>{running ? "Mesure en cours..." : "Lancer le test"}</span>
+          <ScanSensorOrb size="sm" tone="obsidian" pulse={running}>
+            {running ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.9} />
+            ) : (
+              <Volume2 className="h-4 w-4" strokeWidth={1.9} />
+            )}
+          </ScanSensorOrb>
+        </ScanHeroPill>
+      ) : (
+        <StepChrome delay={0.06} className="w-full">
+          <button
+            type="button"
+            onClick={startDiagnostic}
+            disabled={running}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-[0.99] disabled:opacity-50"
+          >
+            {running ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Volume2 className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            <span>{running ? "Mesure en cours..." : "Refaire le test"}</span>
+          </button>
+        </StepChrome>
+      )}
     </div>
   );
 }

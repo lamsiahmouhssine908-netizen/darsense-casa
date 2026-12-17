@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Compass } from "lucide-react";
+import { Compass, Sun, Wind } from "lucide-react";
 import { azimuthToOrientation } from "@/lib/types";
+import {
+  OrbitPopIcon,
+  ScanHeroPill,
+  ScanSensorOrb,
+  StepChrome,
+} from "@/components/ScanMotion";
 
 interface Props {
   azimuth: number;
@@ -244,53 +250,96 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
   const showManualFallback = sensorStatus !== "active";
 
   return (
-    <div className="flex flex-col items-center gap-5">
-      {/* Live Heading Hero */}
-      <div className="text-center">
-        <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
-          {normalizedAzimuth}°{" "}
-          <span className="text-2xl font-medium text-white/65">{cardinalLabel}</span>
-        </div>
+    <div className="flex flex-col items-center gap-4">
+      {/* Live Heading Hero + Shared Hero Control Pill */}
+      <div className="flex w-full flex-col items-center text-center">
+        <StepChrome delay={0.03}>
+          <div className="text-[42px] font-bold leading-none tracking-[-0.03em] text-white">
+            {normalizedAzimuth}°{" "}
+            <span className="text-2xl font-medium text-white/65">{cardinalLabel}</span>
+          </div>
+        </StepChrome>
 
+        {/* Anchor A (layoutId="scan-hero-pill"): Morphed from Step 1 CTA into Solar Exposure Control Bar */}
         <div className="mt-2.5 flex justify-center">
-          <span
-            className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-medium ${exposure.toneClass}`}
+          <ScanHeroPill
+            as="div"
+            variant="glass"
+            impulseKey="step-2-solar"
+            className={`inline-flex h-9 px-4 text-[11px] font-medium ${exposure.toneClass}`}
           >
-            {exposure.label}
-          </span>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                sensorStatus === "active"
+                  ? "bg-[#10B981]"
+                  : sensorStatus === "checking"
+                  ? "animate-pulse bg-white/50"
+                  : "bg-amber-300"
+              }`}
+            />
+            <span>{exposure.label}</span>
+          </ScanHeroPill>
         </div>
 
-        <p className="mt-2 text-xs text-white/55">
-          Pointez le téléphone vers la fenêtre principale
-        </p>
+        <StepChrome delay={0.07}>
+          <p className="mt-2 text-xs text-white/55">
+            Pointez le téléphone vers la fenêtre principale
+          </p>
 
-        <div className="mt-1.5 inline-flex items-center gap-2 text-[11px] text-white/45">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              sensorStatus === "active"
-                ? "bg-[#10B981]"
+          <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-white/45">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                sensorStatus === "active"
+                  ? "bg-[#10B981]"
+                  : sensorStatus === "checking"
+                  ? "animate-pulse bg-white/50"
+                  : "bg-white/30"
+              }`}
+            />
+            <span>
+              {sensorStatus === "active"
+                ? "Boussole active"
                 : sensorStatus === "checking"
-                ? "animate-pulse bg-white/50"
-                : "bg-white/30"
-            }`}
-          />
-          <span>
-            {sensorStatus === "active"
-              ? "Boussole active"
-              : sensorStatus === "checking"
-              ? "Détection..."
-              : sensorStatus === "permission_needed"
-              ? "Boussole en attente"
-              : "Mode manuel"}
-          </span>
-          <span className="text-white/25">•</span>
-          <span>Ensoleillement &amp; Orientation</span>
-        </div>
+                ? "Détection..."
+                : sensorStatus === "permission_needed"
+                ? "Boussole en attente"
+                : "Mode manuel"}
+            </span>
+            <span className="text-white/25">•</span>
+            <span>Ensoleillement &amp; Orientation</span>
+          </div>
+        </StepChrome>
       </div>
 
-      {/* Minimalist Radar Dial */}
-      <div className="relative flex items-center justify-center rounded-3xl border border-white/[0.10] bg-white/[0.04] p-4 backdrop-blur-xl">
-        <svg width="240" height="240" viewBox="0 0 240 240" className="overflow-visible">
+      {/* Minimalist Radar Dial with Detached & Docked Center Sensor Orb + Satellite Micro-Badges */}
+      <div className="relative flex items-center justify-center rounded-3xl border border-white/[0.10] bg-white/[0.04] p-3.5 backdrop-blur-xl">
+        {/* Orbiting Satellite #1: Winter sun hours */}
+        <OrbitPopIcon
+          delay={0.23}
+          originOffset={{ x: 18, y: 14 }}
+          initialRotate={-18}
+          className="pointer-events-none absolute -left-2.5 -top-2.5 z-20"
+        >
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2.5 py-1 text-[10px] font-semibold text-amber-300 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+            <Sun className="h-3 w-3" strokeWidth={2} />
+            <span>{info.sunHoursWinter}h</span>
+          </span>
+        </OrbitPopIcon>
+
+        {/* Orbiting Satellite #2: Wind telemetry */}
+        <OrbitPopIcon
+          delay={0.29}
+          originOffset={{ x: -18, y: -14 }}
+          initialRotate={18}
+          className="pointer-events-none absolute -bottom-2.5 -right-2.5 z-20"
+        >
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2.5 py-1 text-[10px] font-semibold text-white/85 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+            <Wind className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
+            <span>{windKmh} km/h</span>
+          </span>
+        </OrbitPopIcon>
+
+        <svg width="224" height="224" viewBox="0 0 240 240" className="overflow-visible">
           <circle cx={cx} cy={cy} r="96" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="1" />
           <circle
             cx={cx}
@@ -342,28 +391,40 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             strokeLinecap="round"
           />
           <circle cx={x2} cy={y2} r="5.5" fill={beamColor} />
-          <circle cx={cx} cy={cy} r="18" fill="#0D0F14" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" />
-          <circle cx={cx} cy={cy} r="3.5" fill="#FFFFFF" />
+          <circle cx={cx} cy={cy} r="22" fill="#0D0F14" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" />
         </svg>
+
+        {/* Anchor B (layoutId="scan-sensor-orb"): Detached from Step 1 pill and docked at radar hub */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+          <ScanSensorOrb
+            size="md"
+            tone={sensorStatus === "active" ? "emerald" : "obsidian"}
+            pulse={sensorStatus === "active"}
+          >
+            <Compass className="h-5 w-5" strokeWidth={1.85} />
+          </ScanSensorOrb>
+        </div>
       </div>
 
       {/* Compass Permission Button (iOS / inactive) */}
       {sensorStatus !== "active" && (
-        <button
-          type="button"
-          onClick={handleActivateCompass}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-[0.99]"
-        >
-          <Compass className="h-4 w-4" strokeWidth={1.75} />
-          <span>Activer la Boussole</span>
-        </button>
+        <StepChrome delay={0.08} className="w-full">
+          <button
+            type="button"
+            onClick={handleActivateCompass}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-[0.99]"
+          >
+            <Compass className="h-4 w-4" strokeWidth={1.75} />
+            <span>Activer la Boussole</span>
+          </button>
+        </StepChrome>
       )}
 
       {sensorError && <p className="text-center text-xs text-white/55">{sensorError}</p>}
 
       {/* Manual Fallback Slider */}
       {showManualFallback && (
-        <div className="w-full space-y-1.5 px-1">
+        <StepChrome delay={0.1} className="w-full space-y-1.5 px-1">
           <input
             type="range"
             min={0}
@@ -383,11 +444,11 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             <span>180° S</span>
             <span>270° O</span>
           </div>
-        </div>
+        </StepChrome>
       )}
 
       {/* 3-Column Borderless Solar Metrics */}
-      <div className="grid w-full grid-cols-3 pt-1 text-center">
+      <StepChrome delay={0.11} className="grid w-full grid-cols-3 pt-1 text-center">
         <div>
           <div className="text-lg font-semibold text-white">{info.sunHoursWinter}h/j</div>
           <div className="mt-0.5 text-[11px] text-white/45">Soleil hiver</div>
@@ -400,7 +461,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           <div className="text-lg font-semibold text-white">{liveSolarScore}</div>
           <div className="mt-0.5 text-[11px] text-white/45">Score /100</div>
         </div>
-      </div>
+      </StepChrome>
     </div>
   );
 }
