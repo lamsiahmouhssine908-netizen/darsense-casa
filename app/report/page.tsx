@@ -22,7 +22,7 @@ import {
 import { fetchScanById, saveScanAsync } from "@/lib/storage";
 import ScoreRadar from "@/components/ScoreRadar";
 import CertificateQR from "@/components/CertificateQR";
-
+import NearbyArcCarousel from "@/components/NearbyArcCarousel";
 function getVerdictLabel(score: number): "Recommandé" | "Sous conditions" | "Déconseillé" {
   if (score >= 72) return "Recommandé";
   if (score >= 50) return "Sous conditions";
@@ -331,23 +331,7 @@ function ReportContent() {
                   })}
                 </div>
 
-                {/* Nearby Amenities */}
-                {scan.amenities.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] text-white/50">À proximité (OpenStreetMap)</div>
-                    <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.03]">
-                      {scan.amenities.map((a, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between px-3.5 py-2 text-xs"
-                        >
-                          <span className="truncate text-white/80">{a.name}</span>
-                          <span className="shrink-0 pl-2 text-white/45">{a.distanceM} m</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+  
               </div>
             )}
           </div>
@@ -360,7 +344,14 @@ function ReportContent() {
             score={score}
             verdict={verdictLabel}
           />
-
+          {/* 6. Interactive Nearby Amenities Arc Carousel */}
+          <NearbyArcCarousel
+            amenities={scan.amenities}
+            propertyLat={scan.lat}
+            propertyLng={scan.lng}
+            neighborhood={scan.neighborhood}
+            />
+          
           {/* 6. Bottom Primary / Secondary Actions */}
           <div className="flex flex-col gap-2.5 print:hidden">
             <Link
