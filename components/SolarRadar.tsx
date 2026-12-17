@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Compass, SlidersHorizontal, AlertTriangle } from "lucide-react";
+import { Compass } from "lucide-react";
 import { azimuthToOrientation } from "@/lib/types";
 
 interface Props {
@@ -166,7 +166,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
     setSensorError(null);
     if (typeof window === "undefined" || typeof DeviceOrientationEvent === "undefined") {
       setSensorStatus("unavailable");
-      setSensorError("Aucun capteur d'orientation détecté sur cet appareil.");
+      setSensorError("Capteur indisponible. Ajustez manuellement.");
       return;
     }
 
@@ -181,11 +181,11 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           startCompassListeners(true);
         } else {
           setSensorStatus("denied");
-          setSensorError("Accès à la boussole refusé. Utilisez le curseur manuel ci-dessous.");
+          setSensorError("Accès refusé. Ajustez le curseur.");
         }
       } catch {
         setSensorStatus("denied");
-        setSensorError("Autorisation capteurs refusée ou bloquée par Safari.");
+        setSensorError("Autorisation bloquée par le navigateur.");
       }
       return;
     }
@@ -203,175 +203,158 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
   const rad = ((normalizedAzimuth - 90) * Math.PI) / 180;
   const cx = 120;
   const cy = 120;
-  const r = 82;
+  const r = 84;
   const x2 = cx + r * Math.cos(rad);
   const y2 = cy + r * Math.sin(rad);
 
   const beamColor =
-    liveSolarScore >= 75 ? "#10b981" : liveSolarScore >= 55 ? "#f59e0b" : "#ef4444";
+    liveSolarScore >= 75 ? "#10B981" : liveSolarScore >= 55 ? "#F59E0B" : "#EF4444";
 
   const showManualFallback = sensorStatus !== "active";
 
   return (
-    <div className="flex flex-col items-center gap-4 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5">
-      <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2 font-mono text-[11px]">
-          {sensorStatus === "active" ? (
-            <>
-              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400" />
-              <span className="text-emerald-300">Capteur actif</span>
-            </>
-          ) : sensorStatus === "permission_needed" || sensorStatus === "denied" ? (
-            <>
-              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
-              <span className="text-amber-300">Autoriser l&apos;accès capteurs</span>
-            </>
-          ) : sensorStatus === "checking" ? (
-            <>
-              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-zinc-400" />
-              <span className="text-zinc-400">Détection boussole...</span>
-            </>
-          ) : (
-            <>
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-              <span className="text-zinc-400">Mode manuel (sans capteur)</span>
-            </>
-          )}
+    <div className="flex flex-col items-center gap-5">
+      {/* Live Heading Hero */}
+      <div className="text-center">
+        <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+          {normalizedAzimuth}°{" "}
+          <span className="text-2xl font-medium text-white/65">{cardinalLabel}</span>
         </div>
-
-        {sensorStatus !== "active" && (
-          <button
-            type="button"
-            onClick={handleActivateCompass}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 font-mono text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
-          >
-            <Compass className="h-3.5 w-3.5" />
-            <span>Activer la Boussole</span>
-          </button>
-        )}
+        <div className="mt-2 inline-flex items-center gap-2 text-xs text-white/55">
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              sensorStatus === "active"
+                ? "bg-[#10B981]"
+                : sensorStatus === "checking"
+                ? "animate-pulse bg-white/50"
+                : "bg-white/30"
+            }`}
+          />
+          <span>
+            {sensorStatus === "active"
+              ? "Boussole active"
+              : sensorStatus === "checking"
+              ? "Détection..."
+              : sensorStatus === "permission_needed"
+              ? "Boussole en attente"
+              : "Mode manuel"}
+          </span>
+          <span className="text-white/25">•</span>
+          <span>{info.sunHoursWinter}h soleil / j</span>
+        </div>
       </div>
 
-      {sensorError && (
-        <div className="flex w-full items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span>{sensorError}</span>
-        </div>
-      )}
-
-      <div className="relative">
+      {/* Minimalist Radar Dial */}
+      <div className="relative flex items-center justify-center rounded-3xl border border-white/[0.10] bg-white/[0.04] p-4 backdrop-blur-xl">
         <svg width="240" height="240" viewBox="0 0 240 240" className="overflow-visible">
-          <circle cx={cx} cy={cy} r="96" fill="none" stroke="#27272a" strokeWidth="1" />
-          <circle cx={cx} cy={cy} r="66" fill="none" stroke="#27272a" strokeDasharray="3 3" strokeWidth="1" />
-          <circle cx={cx} cy={cy} r="36" fill="none" stroke="#18181b" strokeWidth="1" />
-
-          <line x1={cx} y1="20" x2={cx} y2="220" stroke="#27272a" strokeWidth="1" />
-          <line x1="20" y1={cy} x2="220" y2={cy} stroke="#27272a" strokeWidth="1" />
-
-          <path
-            d="M 205 88 A 92 92 0 1 1 35 88"
+          <circle cx={cx} cy={cy} r="96" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="1" />
+          <circle
+            cx={cx}
+            cy={cy}
+            r="64"
             fill="none"
-            stroke="#f59e0b"
-            strokeOpacity="0.35"
-            strokeWidth="5"
-            strokeLinecap="round"
+            stroke="rgba(255,255,255,0.06)"
+            strokeDasharray="3 4"
+            strokeWidth="1"
           />
 
           <path
             d="M 190 165 A 82 82 0 0 1 50 165"
             fill="none"
-            stroke="#fbbf24"
-            strokeWidth="4"
+            stroke="#F59E0B"
+            strokeOpacity="0.65"
+            strokeWidth="3"
             strokeLinecap="round"
           />
-
           <path
             d="M 55 52 A 92 92 0 0 1 185 52"
             fill="none"
-            stroke="#ef4444"
-            strokeOpacity="0.45"
-            strokeWidth="4"
+            stroke="#EF4444"
+            strokeOpacity="0.4"
+            strokeWidth="3"
             strokeDasharray="4 4"
           />
 
-          <text x={cx} y="13" textAnchor="middle" className="fill-red-400 font-mono text-[11px] font-bold">
-            N (HUMIDITÉ)
+          <text x={cx} y="15" textAnchor="middle" className="fill-white/50 text-[11px] font-semibold">
+            N
           </text>
-          <text x={cx} y="236" textAnchor="middle" className="fill-amber-400 font-mono text-[11px] font-bold">
-            S (SOLEIL MAX)
+          <text x={cx} y="233" textAnchor="middle" className="fill-white/80 text-[11px] font-semibold">
+            S
           </text>
-          <text x="230" y={cy + 4} textAnchor="middle" className="fill-zinc-400 font-mono text-[11px]">
+          <text x="229" y={cy + 4} textAnchor="middle" className="fill-white/40 text-[11px] font-medium">
             E
           </text>
-          <text x="10" y={cy + 4} textAnchor="middle" className="fill-zinc-400 font-mono text-[11px]">
+          <text x="11" y={cy + 4} textAnchor="middle" className="fill-white/40 text-[11px] font-medium">
             O
           </text>
 
-          <line x1={cx} y1={cy} x2={x2} y2={y2} stroke={beamColor} strokeWidth="3" strokeLinecap="round" />
-          <circle cx={x2} cy={y2} r="6" fill={beamColor} />
-          <circle cx={cx} cy={cy} r="20" fill="#09090b" stroke={beamColor} strokeWidth="2" />
-          <text x={cx} y={cy + 4} textAnchor="middle" className="fill-white font-mono text-[11px] font-bold">
-            {normalizedAzimuth}°
-          </text>
+          <line
+            x1={cx}
+            y1={cy}
+            x2={x2}
+            y2={y2}
+            stroke={beamColor}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <circle cx={x2} cy={y2} r="5.5" fill={beamColor} />
+          <circle cx={cx} cy={cy} r="18" fill="#0D0F14" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" />
+          <circle cx={cx} cy={cy} r="3.5" fill="#FFFFFF" />
         </svg>
       </div>
 
-      <div className="flex flex-wrap justify-center gap-3 font-mono text-[10px] text-zinc-400">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-amber-400" /> Arc Soleil Hiver (Casa)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-red-500" /> Zone Ombre / Moisissure
-        </span>
-      </div>
+      {/* Compass Permission Button (iOS / inactive) */}
+      {sensorStatus !== "active" && (
+        <button
+          type="button"
+          onClick={handleActivateCompass}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-[0.99]"
+        >
+          <Compass className="h-4 w-4" strokeWidth={1.75} />
+          <span>Activer la Boussole</span>
+        </button>
+      )}
 
-      <div className="w-full space-y-2 pt-1">
-        <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[11px]">
-          <span className="text-zinc-400">
-            Cap : <strong className="text-white">{cardinalLabel}</strong>{" "}
-            <span className="text-zinc-500">({normalizedAzimuth}°)</span>
-          </span>
-          <span className="text-emerald-400">{info.sunHoursWinter}h soleil / jour (hiver)</span>
-        </div>
+      {sensorError && <p className="text-center text-xs text-white/55">{sensorError}</p>}
 
-        {showManualFallback && (
-          <div className="space-y-1">
-            <input
-              type="range"
-              min={0}
-              max={359}
-              value={normalizedAzimuth}
-              onChange={(e) => {
-                const val = Number(e.target.value);
-                smoothedHeadingRef.current = val;
-                onChangeAzimuth(val);
-              }}
-              aria-label="Orientation manuelle en degrés"
-              className="w-full accent-emerald-500"
-            />
-            <div className="flex justify-between font-mono text-[10px] text-zinc-500">
-              <span>0° N</span>
-              <span>90° E</span>
-              <span>180° S</span>
-              <span>270° O</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="grid w-full grid-cols-3 gap-2 text-center font-mono text-xs">
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
-          <div className="text-[10px] text-zinc-500">VENT LIVE</div>
-          <div className="mt-0.5 font-bold text-white">{windKmh} km/h</div>
-        </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
-          <div className="text-[10px] text-zinc-500">HUMIDITÉ EXT.</div>
-          <div className={`mt-0.5 font-bold ${outdoorHumidity > 75 ? "text-amber-400" : "text-white"}`}>
-            {outdoorHumidity}%
+      {/* Manual Fallback Slider */}
+      {showManualFallback && (
+        <div className="w-full space-y-1.5 px-1">
+          <input
+            type="range"
+            min={0}
+            max={359}
+            value={normalizedAzimuth}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              smoothedHeadingRef.current = val;
+              onChangeAzimuth(val);
+            }}
+            aria-label="Orientation manuelle en degrés"
+            className="w-full accent-white"
+          />
+          <div className="flex justify-between text-[11px] text-white/40">
+            <span>0° N</span>
+            <span>90° E</span>
+            <span>180° S</span>
+            <span>270° O</span>
           </div>
         </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
-          <div className="text-[10px] text-zinc-500">SCORE SOLAIRE</div>
-          <div className="mt-0.5 font-bold text-emerald-400">{liveSolarScore}/100</div>
+      )}
+
+      {/* 3-Column Borderless Metrics */}
+      <div className="grid w-full grid-cols-3 pt-1 text-center">
+        <div>
+          <div className="text-lg font-semibold text-white">{windKmh} km/h</div>
+          <div className="mt-0.5 text-[11px] text-white/45">Vent</div>
+        </div>
+        <div>
+          <div className="text-lg font-semibold text-white">{outdoorHumidity}%</div>
+          <div className="mt-0.5 text-[11px] text-white/45">Humidité</div>
+        </div>
+        <div>
+          <div className="text-lg font-semibold text-white">{liveSolarScore}</div>
+          <div className="mt-0.5 text-[11px] text-white/45">Score /100</div>
         </div>
       </div>
     </div>
