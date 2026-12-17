@@ -31,7 +31,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
-import HomePulseLogo from "@/components/HomePulseLogo";
+import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 
 export type ScanStepNum = 1 | 2 | 3 | 4 | 5;
 
@@ -1055,7 +1055,7 @@ export function CascadeExit({ active }: { active: boolean }) {
         </div>
       )}
 
-      {/* Official HomePulse Emblem Lockup */}
+      {/* Official HomeInspector Emblem Lockup */}
       <motion.div
         initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.65, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1090,7 +1090,7 @@ export function CascadeExit({ active }: { active: boolean }) {
             transition={{ ...CAMERA_SPRING, delay: 0.28 }}
             className="relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-[#465568]/20 bg-[#465568] shadow-[0_24px_64px_rgba(70,85,104,0.34)] dark:border-white/15 dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
           >
-            <HomePulseLogo variant="mark" tone="light" priority className="h-9 w-auto" />
+            <HomeInspectorLogo variant="mark" tone="light" priority className="h-9 w-auto" />
           </motion.div>
 
           {!reducedMotion && (
@@ -1111,7 +1111,7 @@ export function CascadeExit({ active }: { active: boolean }) {
           transition={{ ...CAMERA_SPRING, delay: 0.34 }}
           className="mt-5"
         >
-          <HomePulseLogo variant="wordmark" priority className="h-6 w-auto" />
+          <HomeInspectorLogo variant="wordmark" priority className="h-5 w-auto max-w-[220px]" />
         </motion.div>
 
         <motion.div

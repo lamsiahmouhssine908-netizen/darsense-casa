@@ -11,7 +11,7 @@ import {
   PropertyScan,
 } from "@/lib/types";
 import { fetchAllScans, subscribeToLiveScans } from "@/lib/storage";
-import HomePulseLogo from "@/components/HomePulseLogo";
+import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 
 const CasaMap = dynamic(() => import("@/components/CasaMap"), {
@@ -187,9 +187,9 @@ export default function ExplorePage() {
 
       {/* Main Content Container */}
       <div className="mx-auto max-w-2xl space-y-4 px-4 pt-3">
-        {/* Official HomePulse Header Strip */}
+        {/* Official HomeInspector Header Strip */}
         <div className="flex items-center justify-between gap-3">
-          <HomePulseLogo variant="lockup" className="h-5 w-auto" />
+          <HomeInspectorLogo variant="lockup" className="h-5 w-auto max-w-[185px]" />
           <span className="rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#5D6A7B] dark:border-white/[0.12] dark:bg-[#171E28] dark:text-slate-300">
             {ranked.length} {ranked.length > 1 ? "logements" : "logement"}
           </span>

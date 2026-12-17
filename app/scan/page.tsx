@@ -41,6 +41,7 @@ import {
   useScanCameraController,
 } from "@/components/ScanMotion";
 import ThemeToggle from "@/components/ThemeToggle";
+import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 
 type GpsStatus = "idle" | "locating" | "locked" | "error";
 
@@ -372,6 +373,7 @@ export default function ScanPage() {
             </button>
 
             <div className="flex flex-1 flex-col items-center gap-1.5">
+              <HomeInspectorLogo variant="lockup" className="h-3.5 w-auto max-w-[140px] opacity-90" />
               <div className="flex w-full max-w-[180px] items-center gap-1.5">
                 {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => (
                   <button
@@ -843,7 +845,7 @@ export default function ScanPage() {
             )}
           </ScanCameraStage>
 
-          {/* Gravity Unstack Cascade Exit + Official HomePulse Emblem Lockup before routing to /report */}
+          {/* Gravity Unstack Cascade Exit + Official HomeInspector Emblem Lockup before routing to /report */}
           <CascadeExit active={phase === "cascade-exit"} />
         </div>
       </div>

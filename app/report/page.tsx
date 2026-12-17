@@ -24,7 +24,7 @@ import { fetchScanById, saveScanAsync } from "@/lib/storage";
 import ScoreRadar from "@/components/ScoreRadar";
 import CertificateQR from "@/components/CertificateQR";
 import NearbyArcCarousel from "@/components/NearbyArcCarousel";
-import HomePulseLogo from "@/components/HomePulseLogo";
+import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 
 function getVerdictLabel(score: number): "Recommandé" | "Sous conditions" | "Déconseillé" {
@@ -135,7 +135,7 @@ function ReportContent() {
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white sm:flex sm:items-start sm:justify-center sm:px-6 sm:py-10">
       <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col bg-[#F4F4F4] dark:bg-[#0F141B] sm:min-h-[800px] sm:max-w-[440px] sm:rounded-[38px] sm:border sm:border-[#CBD5E1] sm:bg-[#F9FAFC] sm:shadow-[0_28px_80px_rgba(43,54,69,0.14)] dark:sm:border-white/[0.12] dark:sm:bg-[#141B24]/95 dark:sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
-        {/* Top Floating Bar with HomePulse Lockup + Theme Toggle */}
+        {/* Top Floating Bar with HomeInspector Lockup + Theme Toggle */}
         <header className="flex items-center justify-between gap-2 px-5 pt-5 print:hidden">
           <button
             type="button"
@@ -146,7 +146,7 @@ function ReportContent() {
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </button>
 
-          <HomePulseLogo variant="lockup" className="h-5 w-auto" />
+          <HomeInspectorLogo variant="lockup" className="h-4 w-auto max-w-[175px] sm:h-5" />
 
           <div className="flex items-center gap-2">
             <ThemeToggle size="sm" />
@@ -163,11 +163,11 @@ function ReportContent() {
 
         {/* Editorial Certificate Content */}
         <div className="flex flex-1 flex-col gap-5 px-5 pb-8 pt-5">
-          {/* 1. Signature HomePulse "Diagnostic Home Score" Certificate Card (faithful to deck slides 2 & 5) */}
+          {/* 1. Signature HomeInspector "Diagnostic Home Score" Certificate Card */}
           <div className="print-card relative overflow-hidden rounded-[28px] bg-[#465568] p-6 text-center text-white shadow-[0_20px_50px_rgba(70,85,104,0.28)] dark:border dark:border-white/[0.14] dark:bg-gradient-to-b dark:from-[#2B394B] dark:to-[#1B2431] dark:shadow-[0_22px_54px_rgba(0,0,0,0.55)]">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-white/70">
-              <span>Diagnostic Home Score</span>
-              <HomePulseLogo variant="mark" tone="light" className="h-3.5 w-auto opacity-85" />
+              <span>Diagnostic Home Score · HomeInspector</span>
+              <HomeInspectorLogo variant="mark" tone="light" className="h-3.5 w-auto opacity-85" />
             </div>
 
             {/* Circular Score Ring */}
@@ -238,6 +238,10 @@ function ReportContent() {
                 {isGemini && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
                 <span>{isGemini ? "IA Gemini Active" : "Moteur OMS"}</span>
               </span>
+            </div>
+
+            <div className="mt-3 text-[10px] font-medium tracking-wide text-white/55">
+              Certification terrain · HomeInspector
             </div>
           </div>
 

@@ -21,22 +21,22 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "HomePulse — Laboratoire Virtuel & Diagnostic Home Score | Casablanca",
+  title: "HomeInspector — Laboratoire Virtuel & Diagnostic Home Score | Casablanca",
   description:
     "Le laboratoire virtuel de poche pour évaluer ensoleillement, acoustique, humidité 360°, réseau et compatibilité santé avant de signer à Casablanca.",
-  applicationName: "HomePulse",
+  applicationName: "HomeInspector",
   openGraph: {
-    title: "HomePulse — Diagnostic Home Score & Qualité de Vie | Casablanca",
+    title: "HomeInspector — Diagnostic Home Score & Qualité de Vie | Casablanca",
     description:
       "Analysez ensoleillement, acoustique, humidité 360°, réseau et profil santé avant de louer ou acheter à Casablanca.",
-    siteName: "HomePulse",
+    siteName: "HomeInspector",
     locale: "fr_MA",
     type: "website",
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "HomePulse",
+    title: "HomeInspector",
   },
 };
 

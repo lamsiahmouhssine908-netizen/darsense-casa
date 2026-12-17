@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { HEALTH_PROFILES, HealthProfileId } from "@/lib/types";
 import { getSavedProfile, saveProfile, saveScanAsync } from "@/lib/storage";
-import HomePulseLogo from "@/components/HomePulseLogo";
+import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 
 export default function HomePage() {
@@ -270,13 +270,13 @@ export default function HomePage() {
 
         {/* Main Content Stack over the blur transition */}
         <div className="relative z-10 flex flex-col gap-4 px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-[182px] sm:pb-8">
-          {/* 3. Centered Official HomePulse Brand Lockup */}
+          {/* 3. Centered Official HomeInspector Brand Lockup */}
           <div className="flex flex-col items-center text-center">
-            <h1 className="sr-only">HomePulse</h1>
-            <HomePulseLogo
+            <h1 className="sr-only">HomeInspector</h1>
+            <HomeInspectorLogo
               variant="lockup"
               priority
-              className="h-9 w-auto drop-shadow-[0_2px_14px_rgba(244,244,244,0.85)] dark:drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)]"
+              className="h-8 w-auto max-w-[268px] drop-shadow-[0_2px_14px_rgba(244,244,244,0.85)] dark:drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] sm:h-9"
             />
             <p className="mt-2.5 inline-flex items-center justify-center gap-2 text-sm font-medium text-[#465568] dark:text-white/75">
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
@@ -284,7 +284,7 @@ export default function HomePage() {
             </p>
           </div>
 
-          {/* 4. Primary Action Row (HomePulse Slate Pill CTA + Circular Voice/Profile Trigger) */}
+          {/* 4. Primary Action Row (HomeInspector Slate Pill CTA + Circular Voice/Profile Trigger) */}
           <div className="flex items-center gap-3">
             <button
               type="button"

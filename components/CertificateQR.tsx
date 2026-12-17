@@ -32,8 +32,8 @@ export default function CertificateQR({ scanId, title, neighborhood, score, verd
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Certificat HomePulse (${score}/100) — ${title}`,
-          text: `Diagnostic Home Score HomePulse (${neighborhood}) : ${score}/100 (${verdict})`,
+          title: `Certificat HomeInspector (${score}/100) — ${title}`,
+          text: `Diagnostic Home Score HomeInspector (${neighborhood}) : ${score}/100 (${verdict})`,
           url: shareUrl,
         });
         return;
