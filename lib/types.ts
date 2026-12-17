@@ -40,8 +40,10 @@ export interface NetworkAnalysis {
 
 export interface AmenityItem {
   name: string;
-  type: "pharmacy" | "park" | "school" | "cafe" | "transit";
+  type: "pharmacy" | "park" | "school" | "cafe" | "transit" | "supermarket" | "clinic";
   distanceM: number;
+  lat?: number;
+  lng?: number;
 }
 
 export interface ConditionAlert {
