@@ -24,10 +24,40 @@ const CARDINALS_FR = [
   "Nord-Ouest",
 ] as const;
 
-function azimuthToCardinalFr(deg: number): string {
+type CardinalFr = (typeof CARDINALS_FR)[number];
+
+function azimuthToCardinalFr(deg: number): CardinalFr {
   const normalized = ((deg % 360) + 360) % 360;
   const idx = Math.round(normalized / 45) % 8;
   return CARDINALS_FR[idx];
+}
+
+function getSolarExposureInfo(cardinal: CardinalFr): {
+  label: string;
+  toneClass: string;
+} {
+  if (cardinal === "Sud" || cardinal === "Sud-Est" || cardinal === "Sud-Ouest") {
+    return {
+      label: "Ensoleillement optimal",
+      toneClass: "border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]",
+    };
+  }
+  if (cardinal === "Est") {
+    return {
+      label: "Soleil du matin",
+      toneClass: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    };
+  }
+  if (cardinal === "Ouest") {
+    return {
+      label: "Soleil d'après-midi",
+      toneClass: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    };
+  }
+  return {
+    label: "Faible ensoleillement (façade Nord)",
+    toneClass: "border-white/15 bg-white/[0.06] text-white/75",
+  };
 }
 
 function getScreenOrientationAngle(): number {
@@ -196,6 +226,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
   const normalizedAzimuth = ((Math.round(azimuth) % 360) + 360) % 360;
   const info = azimuthToOrientation(normalizedAzimuth);
   const cardinalLabel = azimuthToCardinalFr(normalizedAzimuth);
+  const exposure = getSolarExposureInfo(cardinalLabel);
   const windPenalty = windKmh > 22 ? 10 : windKmh > 16 ? 5 : 0;
   const humPenalty = outdoorHumidity > 78 ? 8 : 0;
   const liveSolarScore = Math.max(20, Math.min(98, info.baseSolarScore - windPenalty - humPenalty));
@@ -208,7 +239,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
   const y2 = cy + r * Math.sin(rad);
 
   const beamColor =
-    liveSolarScore >= 75 ? "#10B981" : liveSolarScore >= 55 ? "#F59E0B" : "#EF4444";
+    liveSolarScore >= 75 ? "#10B981" : liveSolarScore >= 55 ? "#F59E0B" : "#94A3B8";
 
   const showManualFallback = sensorStatus !== "active";
 
@@ -220,7 +251,20 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           {normalizedAzimuth}°{" "}
           <span className="text-2xl font-medium text-white/65">{cardinalLabel}</span>
         </div>
-        <div className="mt-2 inline-flex items-center gap-2 text-xs text-white/55">
+
+        <div className="mt-2.5 flex justify-center">
+          <span
+            className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-medium ${exposure.toneClass}`}
+          >
+            {exposure.label}
+          </span>
+        </div>
+
+        <p className="mt-2 text-xs text-white/55">
+          Pointez le téléphone vers la fenêtre principale
+        </p>
+
+        <div className="mt-1.5 inline-flex items-center gap-2 text-[11px] text-white/45">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
               sensorStatus === "active"
@@ -240,7 +284,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
               : "Mode manuel"}
           </span>
           <span className="text-white/25">•</span>
-          <span>{info.sunHoursWinter}h soleil / j</span>
+          <span>Ensoleillement &amp; Orientation</span>
         </div>
       </div>
 
@@ -269,9 +313,9 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           <path
             d="M 55 52 A 92 92 0 0 1 185 52"
             fill="none"
-            stroke="#EF4444"
-            strokeOpacity="0.4"
-            strokeWidth="3"
+            stroke="#94A3B8"
+            strokeOpacity="0.35"
+            strokeWidth="2.5"
             strokeDasharray="4 4"
           />
 
@@ -342,15 +386,15 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
         </div>
       )}
 
-      {/* 3-Column Borderless Metrics */}
+      {/* 3-Column Borderless Solar Metrics */}
       <div className="grid w-full grid-cols-3 pt-1 text-center">
+        <div>
+          <div className="text-lg font-semibold text-white">{info.sunHoursWinter}h/j</div>
+          <div className="mt-0.5 text-[11px] text-white/45">Soleil hiver</div>
+        </div>
         <div>
           <div className="text-lg font-semibold text-white">{windKmh} km/h</div>
           <div className="mt-0.5 text-[11px] text-white/45">Vent</div>
-        </div>
-        <div>
-          <div className="text-lg font-semibold text-white">{outdoorHumidity}%</div>
-          <div className="mt-0.5 text-[11px] text-white/45">Humidité</div>
         </div>
         <div>
           <div className="text-lg font-semibold text-white">{liveSolarScore}</div>
