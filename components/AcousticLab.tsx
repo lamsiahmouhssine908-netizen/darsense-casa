@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Volume2, Loader2, Hand } from "lucide-react";
 import { AcousticAnalysis } from "@/lib/types";
 
@@ -9,50 +9,76 @@ interface Props {
   onComplete: (res: AcousticAnalysis) => void;
 }
 
+function clamp(val: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, val));
+}
+
 export default function AcousticLab({ result, onComplete }: Props) {
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState<"idle" | "ambient" | "clap">("idle");
-  const [liveDb, setLiveDb] = useState(38);
+  const [liveDb, setLiveDb] = useState(34);
   const [clapDetected, setClapDetected] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
+  const smoothedDbRef = useRef<number>(34);
+
+  const cleanupAudio = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (ctxRef.current) {
+      ctxRef.current.close().catch(() => {});
+      ctxRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      ctxRef.current?.close().catch(() => {});
+      cleanupAudio();
     };
-  }, []);
+  }, [cleanupAudio]);
 
   const startDiagnostic = async () => {
+    cleanupAudio();
+    setMicError(null);
     setRunning(true);
     setPhase("ambient");
     setClapDetected(false);
+    smoothedDbRef.current = 34;
 
     const dbSamples: number[] = [];
-    let peakDb = 35;
+    let peakDb = 25;
     let clapTime: number | null = null;
     let decayMs = 260;
     let inClapPhase = false;
     let decayCaptured = false;
 
     try {
-      // Create and resume AudioContext synchronously inside user click gesture for iOS Safari
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx();
       ctxRef.current = ctx;
+
       if (ctx.state === "suspended") {
         await ctx.resume();
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
       });
       streamRef.current = stream;
 
@@ -62,14 +88,19 @@ export default function AcousticLab({ result, onComplete }: Props) {
 
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.6;
       source.connect(analyser);
 
-      const timeData = new Uint8Array(analyser.fftSize);
+      const useFloat = typeof analyser.getFloatTimeDomainData === "function";
+      const floatBuf = new Float32Array(analyser.fftSize);
+      const byteBuf = new Uint8Array(analyser.fftSize);
       const start = performance.now();
       const totalDuration = 5500;
 
       const draw = () => {
+        if (!streamRef.current || !ctxRef.current) return;
+
         const now = performance.now();
         const elapsed = now - start;
 
@@ -78,33 +109,51 @@ export default function AcousticLab({ result, onComplete }: Props) {
           setPhase("clap");
         }
 
-        analyser.getByteTimeDomainData(timeData);
-
-        let sumSq = 0;
-        for (let i = 0; i < timeData.length; i++) {
-          const norm = (timeData[i] - 128) / 128;
-          sumSq += norm * norm;
+        let sumSquares = 0;
+        if (useFloat) {
+          analyser.getFloatTimeDomainData(floatBuf);
+          for (let i = 0; i < floatBuf.length; i++) {
+            const sample = floatBuf[i];
+            sumSquares += sample * sample;
+          }
+        } else {
+          analyser.getByteTimeDomainData(byteBuf);
+          for (let i = 0; i < byteBuf.length; i++) {
+            const sample = (byteBuf[i] - 128) / 128;
+            floatBuf[i] = sample;
+            sumSquares += sample * sample;
+          }
         }
-        const rms = Math.sqrt(sumSq / timeData.length);
-        const db = Math.min(94, Math.max(30, Math.round(28 + Math.log10(1 + rms * 60) * 34)));
-        setLiveDb(db);
+
+        const rms = Math.sqrt(sumSquares / floatBuf.length);
+        const dbfs = 20 * Math.log10(Math.max(rms, 1e-6));
+        const instantDb = clamp(Math.round(dbfs + 100), 25, 110);
+
+        // Smooth slightly for readability while preserving fast peaks
+        smoothedDbRef.current =
+          instantDb > smoothedDbRef.current
+            ? smoothedDbRef.current * 0.35 + instantDb * 0.65
+            : smoothedDbRef.current * 0.72 + instantDb * 0.28;
+
+        const displayDb = clamp(Math.round(smoothedDbRef.current), 25, 110);
+        setLiveDb(displayDb);
 
         if (elapsed <= 2800) {
-          dbSamples.push(db);
+          dbSamples.push(instantDb);
         } else {
           const baseline = dbSamples.length
             ? dbSamples.reduce((a, b) => a + b, 0) / dbSamples.length
             : 45;
 
-          if (!clapTime && db > baseline + 13) {
+          if (!clapTime && instantDb > baseline + 12) {
             clapTime = now;
             setClapDetected(true);
-          } else if (clapTime && !decayCaptured && db <= baseline + 4) {
-            decayMs = Math.min(580, Math.max(130, Math.round((now - clapTime) * 1.4)));
+          } else if (clapTime && !decayCaptured && instantDb <= baseline + 5) {
+            decayMs = clamp(Math.round((now - clapTime) * 1.4), 130, 580);
             decayCaptured = true;
           }
         }
-        if (db > peakDb) peakDb = db;
+        if (instantDb > peakDb) peakDb = instantDb;
 
         const canvas = canvasRef.current;
         if (canvas) {
@@ -120,17 +169,22 @@ export default function AcousticLab({ result, onComplete }: Props) {
             c.lineTo(canvas.width, canvas.height / 2);
             c.stroke();
 
-            c.strokeStyle = db > 60 ? "#EF4444" : db > 48 ? "#F59E0B" : "#10B981";
+            c.strokeStyle = displayDb > 62 ? "#EF4444" : displayDb > 48 ? "#F59E0B" : "#10B981";
             c.lineWidth = 2;
             c.beginPath();
-            const slice = canvas.width / timeData.length;
-            let x = 0;
-            for (let i = 0; i < timeData.length; i++) {
-              const v = timeData[i] / 128.0;
-              const y = (v * canvas.height) / 2;
-              if (i === 0) c.moveTo(x, y);
+
+            const step = Math.max(1, Math.floor(floatBuf.length / 280));
+            const count = Math.floor(floatBuf.length / step);
+            const slice = canvas.width / Math.max(1, count - 1);
+            const midY = canvas.height / 2;
+            const gain = 2.4;
+
+            for (let j = 0; j < count; j++) {
+              const sample = clamp(floatBuf[j * step] * gain, -0.95, 0.95);
+              const x = j * slice;
+              const y = midY + sample * (midY - 6);
+              if (j === 0) c.moveTo(x, y);
               else c.lineTo(x, y);
-              x += slice;
             }
             c.stroke();
           }
@@ -139,13 +193,18 @@ export default function AcousticLab({ result, onComplete }: Props) {
         if (elapsed < totalDuration) {
           rafRef.current = requestAnimationFrame(draw);
         } else {
-          stream.getTracks().forEach((t) => t.stop());
-          ctx.close().catch(() => {});
+          cleanupAudio();
 
-          const avgDb = Math.round(dbSamples.reduce((a, b) => a + b, 0) / Math.max(1, dbSamples.length));
+          const avgDb = Math.round(
+            dbSamples.reduce((a, b) => a + b, 0) / Math.max(1, dbSamples.length)
+          );
           const isolationGrade: AcousticAnalysis["isolationGrade"] =
-            avgDb < 46 && decayMs < 270 ? "Excellente" : avgDb < 58 ? "Moyenne" : "Faible";
-          const acousticScore = Math.max(18, Math.min(96, Math.round(118 - avgDb * 1.15 - (decayMs - 180) * 0.04)));
+            avgDb < 46 && decayMs < 270 ? "Excellente" : avgDb < 60 ? "Moyenne" : "Faible";
+          const acousticScore = clamp(
+            Math.round(122 - avgDb * 1.15 - (decayMs - 180) * 0.04),
+            12,
+            96
+          );
 
           onComplete({
             ambientDb: avgDb,
@@ -161,19 +220,16 @@ export default function AcousticLab({ result, onComplete }: Props) {
 
       rafRef.current = requestAnimationFrame(draw);
     } catch {
-      setTimeout(() => {
-        onComplete({
-          ambientDb: 54,
-          peakDb: 72,
-          echoMs: 305,
-          isolationGrade: "Moyenne",
-          acousticScore: 57,
-        });
-        setRunning(false);
-        setPhase("idle");
-      }, 900);
+      cleanupAudio();
+      setMicError("Accès micro refusé ou indisponible. Autorisez le microphone et réessayez.");
+      setRunning(false);
+      setPhase("idle");
     }
   };
+
+  const meterPercent = clamp(Math.round(((running ? liveDb : result?.ambientDb ?? 25) - 25) / 0.85), 0, 100);
+  const activeDb = running ? liveDb : result?.ambientDb ?? 0;
+  const meterColor = activeDb > 62 ? "bg-[#EF4444]" : activeDb > 48 ? "bg-amber-400" : "bg-[#10B981]";
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -200,15 +256,23 @@ export default function AcousticLab({ result, onComplete }: Props) {
         </div>
       </div>
 
-      {/* Minimalist Waveform Card */}
-      <div className="w-full overflow-hidden rounded-2xl border border-white/[0.10] bg-[#0D0F14] p-3">
+      {/* Minimalist Waveform Card + Live Level Bar */}
+      <div className="w-full space-y-2.5 overflow-hidden rounded-2xl border border-white/[0.10] bg-[#0D0F14] p-3">
         <canvas
           ref={canvasRef}
           width={560}
           height={110}
           className="h-28 w-full rounded-xl bg-[#0D0F14]"
         />
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+          <div
+            className={`h-full rounded-full transition-all duration-75 ${meterColor}`}
+            style={{ width: `${running || result ? meterPercent : 0}%` }}
+          />
+        </div>
       </div>
+
+      {micError && <p className="text-center text-xs text-white/60">{micError}</p>}
 
       {/* 3-Column Borderless Results */}
       {result && (
