@@ -227,6 +227,8 @@ export default function HomePage() {
           <img
             src="/hero-casa.jpg"
             alt="Clé d'appartement face à un immeuble ensoleillé à Casablanca"
+            loading="eager"
+            decoding="async"
             className="h-full w-full object-cover object-center"
           />
           {/* Progressive optical blur over lower hero portion */}
@@ -262,7 +264,7 @@ export default function HomePage() {
         </header>
 
         {/* Main Content Stack over the blur transition */}
-        <div className="relative z-10 mt-auto flex flex-col gap-6 px-5 pb-7 pt-[275px]">
+        <div className="relative z-10 mt-auto flex flex-col gap-6 px-5 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[275px] sm:pb-8">
           {/* 3. Centered Title Block */}
           <div className="text-center">
             <h1 className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)]">
