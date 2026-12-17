@@ -13,13 +13,42 @@ interface NormalizedFrame {
 }
 
 function normalizeFrame(raw: string, defaultMime = "image/jpeg"): NormalizedFrame | null {
-  if (typeof raw !== "string" || raw.trim().length < 32) return null;
+  if (typeof raw !== "string" || raw.trim().length < 64) return null;
   const trimmed = raw.trim();
   const match = trimmed.match(/^data:([^;]+);base64,(.+)$/);
-  if (match) {
-    return { mimeType: match[1] || defaultMime, data: match[2] };
+  const mimeType = match ? match[1] || defaultMime : defaultMime;
+  const data = (match ? match[2] : trimmed).replace(/\s+/g, "");
+  if (data.length < 64) return null;
+
+  try {
+    const byteLen = Buffer.from(data, "base64").length;
+    if (byteLen < 128) return null;
+  } catch {
+    return null;
   }
-  return { mimeType: defaultMime, data: trimmed };
+
+  return { mimeType, data };
+}
+
+function normalizePercentage(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const scaled = value > 0 && value <= 1 ? value * 100 : value;
+    return Math.round(Math.min(100, Math.max(0, scaled)));
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const hasPercentSign = trimmed.includes("%");
+    const numericMatch = trimmed.replace(",", ".").match(/-?\d+(\.\d+)?/);
+    if (!numericMatch) return null;
+    const num = Number(numericMatch[0]);
+    if (!Number.isFinite(num)) return null;
+    const scaled = !hasPercentSign && num > 0 && num <= 1 ? num * 100 : num;
+    return Math.round(Math.min(100, Math.max(0, scaled)));
+  }
+
+  return null;
 }
 
 function analyzeFrameBytesDeterministic(base64Data: string): FrameMetric {
@@ -64,7 +93,7 @@ function buildDeterministic360Fallback(
   clientMetrics?: FrameMetric[]
 ) {
   const count = frames.length;
-  const coverageDeg = count >= 6 ? 360 : Math.min(360, Math.round((count / 6) * 360));
+  const coverageDeg = count >= 4 ? 360 : Math.min(360, Math.round((count / 4) * 360));
   const metrics = frames.map((f, idx) => {
     const cm = clientMetrics?.[idx];
     if (
@@ -87,7 +116,7 @@ function buildDeterministic360Fallback(
 
   const lowLightPenalty = avgLuma < 85 ? 18 : avgLuma < 115 ? 9 : 0;
   const humidityRisk = Math.round(
-    Math.min(92, Math.max(14, 18 + avgDark * 125 + avgStain * 95 + lowLightPenalty))
+    Math.min(92, Math.max(16, 18 + avgDark * 125 + avgStain * 95 + lowLightPenalty))
   );
   const moldDetected = maxDark >= 0.22 || humidityRisk >= 66;
   const cracksDetected = maxEdge >= 0.62;
@@ -101,28 +130,28 @@ function buildDeterministic360Fallback(
     )
   );
 
-  const sectorNames = ["Secteur 1 (0°)", "Secteur 2 (60°)", "Secteur 3 (120°)", "Secteur 4 (180°)", "Secteur 5 (240°)", "Secteur 6 (300°)"];
+  const sectorNames = ["Vue 1 (0°)", "Vue 2 (90°)", "Vue 3 (180°)", "Vue 4 (270°)"];
   const observations = metrics.map((m, idx) => {
-    const sector = sectorNames[idx] || `Secteur ${idx + 1}`;
+    const sector = sectorNames[idx] || `Vue ${idx + 1}`;
     const lightTag = m.avgLuma < 85 ? "faible luminosité" : m.avgLuma > 165 ? "surface bien éclairée" : "éclairage modéré";
     if (m.darkPatchRatio >= 0.22) {
       return `${sector} : zone sombre suspecte (${Math.round(m.darkPatchRatio * 100)}% surface, ${lightTag}) — risque condensation/moisissure.`;
     }
     if (m.edgeContrast >= 0.62) {
-      return `${sector} : irrégularités / micro-fissures possibles détectées (${lightTag}).`;
+      return `${sector} : irrégularités ou micro-fissures possibles détectées (${lightTag}).`;
     }
     if (m.stainRatio >= 0.16) {
-      return `${sector} : légères variations de teinte/salpêtre à surveiller (${lightTag}).`;
+      return `${sector} : variations de teinte ou salpêtre potentiel à surveiller (${lightTag}).`;
     }
     return `${sector} : enduit homogène sans tache critique détectée (${lightTag}).`;
   });
 
   const visualSummary =
     count > 1
-      ? `Scan 360° (${count} secteurs) : risque d'humidité estimé à ${humidityRisk}%${
+      ? `Scan 360° (${count} vues) : risque d'humidité murale estimé à ${humidityRisk}%${
           moldDetected ? " avec zones sombres suspectes" : ""
         }${cracksDetected ? " et micro-fissures détectées" : ""}.`
-      : `Analyse murale : risque d'humidité estimé à ${humidityRisk}% (${
+      : `Analyse murale : risque d'humidité murale estimé à ${humidityRisk}% (${
           moldDetected ? "taches sombres à vérifier" : "surface globalement saine"
         }).`;
 
@@ -151,7 +180,7 @@ export async function POST(req: Request) {
 
     if (Array.isArray(body?.frames) && body.frames.length > 0) {
       frames = body.frames
-        .slice(0, 6)
+        .slice(0, 4)
         .map((f: string) => normalizeFrame(f, defaultMime))
         .filter((f: NormalizedFrame | null): f is NormalizedFrame => f !== null);
     } else if (typeof body?.image === "string") {
@@ -167,7 +196,10 @@ export async function POST(req: Request) {
     }
 
     if (frames.length === 0) {
-      return NextResponse.json({ error: "Aucune image ou frame 360° fournie" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Aucune image valide fournie pour l'analyse murale." },
+        { status: 400 }
+      );
     }
 
     const fallback = buildDeterministic360Fallback(frames, clientMetrics);
@@ -177,23 +209,40 @@ export async function POST(req: Request) {
     }
 
     const isMultiFrame = frames.length > 1;
-    const prompt = `Tu es un inspecteur en pathologie du bâtiment à Casablanca.
-Analyse ${
+    const prompt = `Tu es un inspecteur strict en pathologie du bâtiment et humidité murale à Casablanca.
+Inspecte attentivement ${
       isMultiFrame
-        ? `ces ${frames.length} images issues d'un balayage vidéo 360° d'une pièce (secteurs espacés de ~60°)`
-        : "cette photo de mur, plafond ou angle intérieur"
-    } et détecte les signes d'humidité, moisissure (ghmouliya), cloques de peinture, salpêtre ou fissures.
-Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
+        ? `ces ${frames.length} vues issues d'un balayage 360° d'une pièce`
+        : "cette image de mur, plafond ou angle intérieur"
+    }.
+
+RECHERCHE ACTIVEMENT SUR TOUTES LES IMAGES :
+- Auréoles ou taches d'eau, zones assombries ou humides sur les murs/plafonds
+- Peinture qui cloque, s'écaille ou se décolle
+- Salpêtre (efflorescences blanchâtres ou poudreuses)
+- Moisissures (taches noires, vertes, grises ou jaunâtres dans les angles, plafonds ou bas de murs)
+- Décoloration près des fenêtres, plinthes ou plafonds
+- Fissures ou micro-fissures d'enduit
+
+BARÈME STRICT POUR "humidityRisk" (entier de 0 à 100) :
+- 0 à 14 : RÉSERVÉ UNIQUEMENT aux murs visiblement propres, secs, uniformes et fraîchement peints, sans aucune trace ni usure. Ne renvoie JAMAIS 0 si tu vois une tache, une ombre d'humidité, de la peinture abîmée, du salpêtre ou de l'usure murale.
+- 15 à 35 : Légère usure, traces superficielles ou zones faiblement éclairées à surveiller.
+- 36 à 60 : Signes modérés d'humidité (auréoles, décoloration, peinture qui travaille, début de salpêtre).
+- 61 à 95 : Humidité marquée ou sévère (moisissure visible, peinture cloquée/écaillée, fortes infiltrations).
+
+"wallScore" (entier 0 à 100) doit être inversement cohérent avec les défauts détectés (ex: 100 = mur parfaitement sain, < 45 = défauts importants).
+
+Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exacte :
 {
-  "coverageDeg": ${isMultiFrame ? 360 : 60},
+  "coverageDeg": ${isMultiFrame ? 360 : 90},
   "framesAnalyzed": ${frames.length},
-  "humidityRisk": number (0 à 100),
-  "moldDetected": boolean,
-  "cracksDetected": boolean,
-  "wallScore": number (0 à 100, où 100 = pièce parfaitement saine),
-  "visualSummary": "1 à 2 phrases techniques claires en français résumant l'état global des murs scannés.",
+  "humidityRisk": 42,
+  "moldDetected": false,
+  "cracksDetected": false,
+  "wallScore": 64,
+  "visualSummary": "1 à 2 phrases techniques concises en français décrivant exactement ce qui est visible sur les murs.",
   "observations": [
-    "Observation concise par secteur/mur (max ${frames.length} entrées)"
+    "Observation concrète en français par vue (max ${frames.length} entrées)"
   ]
 }`;
 
@@ -216,10 +265,10 @@ Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
           contents: [{ parts }],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.2,
+            temperature: 0.15,
           },
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(18000),
       }
     );
 
@@ -227,18 +276,65 @@ Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
     const data = await res.json();
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = JSON.parse(rawText);
-    const cracks = Boolean(parsed.cracksDetected ?? parsed.fissuresDetected);
+
+    const moldDetected = Boolean(parsed.moldDetected ?? parsed.mold_detected ?? parsed.moisissure);
+    const cracksDetected = Boolean(
+      parsed.cracksDetected ?? parsed.fissuresDetected ?? parsed.cracks_detected ?? parsed.fissures
+    );
+
+    const rawHumidity =
+      parsed.humidityRisk ??
+      parsed.humidity_risk ??
+      parsed.risqueHumidite ??
+      parsed.risque_humidite ??
+      parsed.humidity;
+    let humidityRisk = normalizePercentage(rawHumidity);
+    if (humidityRisk === null) {
+      humidityRisk = fallback.humidityRisk;
+    }
+
+    const summaryText =
+      typeof parsed.visualSummary === "string" && parsed.visualSummary.trim().length > 0
+        ? parsed.visualSummary.trim()
+        : fallback.visualSummary;
+    const observations = Array.isArray(parsed.observations)
+      ? parsed.observations.filter((o: unknown): o is string => typeof o === "string").slice(0, 4)
+      : fallback.observations;
+
+    // Prevent collapse to 0% if visual text or mold flag clearly indicates moisture pathology
+    const combinedText = `${summaryText} ${observations.join(" ")}`.toLowerCase();
+    const mentionsDefect =
+      moldDetected ||
+      /(moisiss|salp[êe]tr|infiltr|cloqu|[ée]caill|aur[ée]ol|tache|humidit[ée]\s+(visible|marqu|[ée]lev|mod[ée]r))/i.test(
+        combinedText
+      );
+    if (moldDetected && humidityRisk < 55) {
+      humidityRisk = Math.max(humidityRisk, 62);
+    } else if (mentionsDefect && humidityRisk < 20) {
+      humidityRisk = Math.max(28, Math.min(65, fallback.humidityRisk));
+    }
+
+    const rawWallScore =
+      parsed.wallScore ?? parsed.wall_score ?? parsed.scoreMur ?? parsed.score_mur;
+    let wallScore = normalizePercentage(rawWallScore);
+    if (wallScore === null) {
+      wallScore = Math.round(
+        Math.max(15, Math.min(96, 100 - humidityRisk * 0.72 - (moldDetected ? 12 : 0) - (cracksDetected ? 8 : 0)))
+      );
+    } else if (humidityRisk >= 55 && wallScore > 65) {
+      wallScore = Math.max(15, Math.round(100 - humidityRisk * 0.75));
+    }
 
     return NextResponse.json({
       coverageDeg: Number(parsed.coverageDeg) || fallback.coverageDeg,
       framesAnalyzed: frames.length,
-      humidityRisk: Number.isFinite(Number(parsed.humidityRisk)) ? Number(parsed.humidityRisk) : fallback.humidityRisk,
-      moldDetected: Boolean(parsed.moldDetected),
-      cracksDetected: cracks,
-      fissuresDetected: cracks,
-      wallScore: Number.isFinite(Number(parsed.wallScore)) ? Number(parsed.wallScore) : fallback.wallScore,
-      visualSummary: typeof parsed.visualSummary === "string" ? parsed.visualSummary : fallback.visualSummary,
-      observations: Array.isArray(parsed.observations) ? parsed.observations.slice(0, 6) : fallback.observations,
+      humidityRisk,
+      moldDetected,
+      cracksDetected,
+      fissuresDetected: cracksDetected,
+      wallScore,
+      visualSummary: summaryText,
+      observations: observations.length > 0 ? observations : fallback.observations,
       usedAI: true,
       engine: "gemini",
     });
@@ -246,6 +342,6 @@ Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
     if (frames.length > 0) {
       return NextResponse.json(buildDeterministic360Fallback(frames, clientMetrics));
     }
-    return NextResponse.json({ error: "Erreur lors de l'analyse murale" }, { status: 500 });
+    return NextResponse.json({ error: "Erreur lors de l'analyse murale." }, { status: 500 });
   }
 }
