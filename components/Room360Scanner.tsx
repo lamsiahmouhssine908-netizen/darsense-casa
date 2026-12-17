@@ -6,8 +6,6 @@ import {
   Video,
   Loader2,
   RotateCw,
-  CheckCircle2,
-  AlertTriangle,
   X,
   RefreshCw,
 } from "lucide-react";
@@ -177,7 +175,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
         });
         setMode("done");
       } catch {
-        setError("Erreur lors de l'analyse 360°. Veuillez réessayer.");
+        setError("Erreur d'analyse. Réessayez.");
         setMode("idle");
       }
     },
@@ -209,7 +207,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("Caméra non disponible sur ce navigateur. Utilisez l'option vidéo 360° ci-dessous.");
+      setError("Caméra indisponible. Importez une vidéo 360°.");
       return;
     }
 
@@ -315,7 +313,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
     } catch {
       stopCameraResources();
       setMode("idle");
-      setError("Accès caméra refusé ou indisponible. Vous pouvez importer/filmer une vidéo 360° ci-dessous.");
+      setError("Accès caméra refusé. Importez une vidéo 360°.");
     }
   };
 
@@ -386,7 +384,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
 
       await analyzeCapturedFrames(extracted);
     } catch {
-      setError("Impossible d'extraire les images de cette vidéo. Essayez un format MP4/MOV plus court.");
+      setError("Format vidéo non lisible. Essayez un MP4/MOV court.");
       setMode("idle");
     } finally {
       URL.revokeObjectURL(objectUrl);
@@ -398,66 +396,67 @@ export default function Room360Scanner({ result, onComplete }: Props) {
   const ringOffset = ringCircumference * (1 - progress / 100);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-5">
+      {/* Live Camera AR 360° View */}
       {mode === "camera" && (
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/40 bg-black">
+        <div className="relative overflow-hidden rounded-3xl border border-white/[0.14] bg-black">
           <video
             ref={videoRef}
             playsInline
             muted
             autoPlay
-            className="h-80 w-full object-cover sm:h-96"
+            className="h-[340px] w-full object-cover"
           />
 
-          <div className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/70 via-transparent to-black/80 p-3.5">
+          <div className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-zinc-950/80 px-2.5 py-1 font-mono text-[10px] text-emerald-300 backdrop-blur">
-                <RotateCw className="h-3 w-3 animate-spin" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.16] bg-black/45 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-xl">
+                <RotateCw className="h-3 w-3 animate-spin" strokeWidth={1.75} />
                 <span>{trackingSource === "gyro" ? "Gyroscope 360°" : "Guidage 360°"}</span>
               </span>
               <button
                 type="button"
                 onClick={cancelCameraScan}
-                className="pointer-events-auto flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-950/80 px-2.5 py-1 font-mono text-[10px] text-zinc-200 backdrop-blur hover:border-red-400"
+                aria-label="Annuler"
+                className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.16] bg-black/45 text-white backdrop-blur-xl hover:bg-black/65"
               >
-                <X className="h-3 w-3" />
-                <span>Annuler</span>
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-col items-center gap-2.5">
               <div className="relative flex h-28 w-28 items-center justify-center">
                 <svg className="h-28 w-28 -rotate-90" viewBox="0 0 112 112">
                   <circle
                     cx="56"
                     cy="56"
                     r={ringRadius}
-                    fill="rgba(9,9,11,0.55)"
-                    stroke="#27272a"
-                    strokeWidth="6"
+                    fill="rgba(13,15,20,0.55)"
+                    stroke="rgba(255,255,255,0.16)"
+                    strokeWidth="5"
                   />
                   <circle
                     cx="56"
                     cy="56"
                     r={ringRadius}
                     fill="none"
-                    stroke="#10b981"
-                    strokeWidth="6"
+                    stroke="#FFFFFF"
+                    strokeWidth="5"
                     strokeLinecap="round"
                     strokeDasharray={ringCircumference}
                     strokeDashoffset={ringOffset}
                     className="transition-all duration-150"
                   />
                 </svg>
-                <div className="absolute text-center font-mono">
-                  <div className="text-lg font-bold leading-none text-white">{progress}%</div>
-                  <div className="mt-0.5 text-[10px] text-emerald-300">
-                    {Math.round((progress / 100) * 360)}° / 360°
+                <div className="absolute text-center">
+                  <div className="text-xl font-bold leading-none text-white">
+                    {Math.round((progress / 100) * 360)}°
                   </div>
+                  <div className="mt-0.5 text-[11px] text-white/60">{progress}%</div>
                 </div>
               </div>
-              <p className="rounded-full bg-zinc-950/80 px-3 py-1 text-center text-[11px] font-medium text-zinc-100 backdrop-blur">
-                Tournez lentement sur 360° autour de la pièce
+              <p className="rounded-full bg-black/55 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-xl">
+                Tournez lentement sur 360°
               </p>
             </div>
 
@@ -467,10 +466,10 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                 return (
                   <div
                     key={idx}
-                    className={`rounded-md border py-1 text-center font-mono text-[10px] transition ${
+                    className={`rounded-full py-1 text-center text-[10px] font-medium transition ${
                       done
-                        ? "border-emerald-400 bg-emerald-500/30 font-bold text-emerald-200"
-                        : "border-zinc-700/80 bg-zinc-950/70 text-zinc-400"
+                        ? "bg-white text-[#0D0F14]"
+                        : "border border-white/[0.14] bg-black/45 text-white/60"
                     }`}
                   >
                     {idx * 60}°
@@ -482,132 +481,122 @@ export default function Room360Scanner({ result, onComplete }: Props) {
         </div>
       )}
 
+      {/* Idle / Extraction / Analyzing Hero */}
+      {mode !== "camera" && !result && (
+        <div className="flex flex-col items-center gap-4 py-2 text-center">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
+            {mode === "extracting" || mode === "analyzing" ? (
+              <Loader2 className="h-8 w-8 animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Camera className="h-8 w-8" strokeWidth={1.75} />
+            )}
+          </div>
+          <div>
+            <div className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white">
+              {mode === "extracting" ? `${progress}%` : "360°"}
+            </div>
+            <p className="mt-2 text-xs text-white/55">
+              {mode === "extracting"
+                ? "Extraction des 6 vues..."
+                : mode === "analyzing"
+                ? "Analyse IA Gemini en cours..."
+                : "6 secteurs • Humidité & fissures"}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Captured Keyframes Strip */}
+      {capturedFrames.length > 0 && mode !== "camera" && (
+        <div className="grid grid-cols-6 gap-1.5">
+          {capturedFrames.map((f) => (
+            <div
+              key={f.sector}
+              className="relative overflow-hidden rounded-xl border border-white/[0.10] bg-[#0D0F14]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={f.previewUrl} alt={`${f.angleDeg}°`} className="h-12 w-full object-cover" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Results View */}
+      {result && mode !== "camera" && mode !== "analyzing" && (
+        <div className="space-y-5">
+          <div className="text-center">
+            <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+              {result.wallScore}
+              <span className="text-xl font-medium text-white/45">/100</span>
+            </div>
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] px-3 py-1 text-[11px] text-white/75">
+              {result.engine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
+              <span>{result.engine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 text-center">
+            <div>
+              <div className="text-lg font-semibold text-white">{result.humidityRisk}%</div>
+              <div className="mt-0.5 text-[11px] text-white/45">Humidité</div>
+            </div>
+            <div>
+              <div className="text-lg font-semibold text-white">
+                {result.moldDetected ? "Oui" : "Non"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-white/45">Moisissure</div>
+            </div>
+            <div>
+              <div className="text-lg font-semibold text-white">
+                {result.cracksDetected || result.fissuresDetected ? "Oui" : "Non"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-white/45">Fissures</div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/[0.10] bg-white/[0.05] px-4 py-3 text-xs leading-relaxed text-white/80">
+            {result.visualSummary}
+          </div>
+        </div>
+      )}
+
+      {error && <p className="text-center text-xs text-white/60">{error}</p>}
+
+      {/* Primary & Secondary Actions */}
       {mode !== "camera" && (
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="flex flex-col gap-2.5">
           <button
             type="button"
             onClick={startLive360Scan}
             disabled={mode === "extracting" || mode === "analyzing"}
-            className="flex flex-col items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-center transition hover:bg-emerald-500/15 disabled:opacity-50"
+            className={`flex h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition active:scale-[0.99] disabled:opacity-50 ${
+              result
+                ? "border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl hover:bg-white/[0.14]"
+                : "bg-white text-[#0D0F14] hover:bg-white/90"
+            }`}
           >
-            <Camera className="h-6 w-6 text-emerald-400" />
-            <span className="text-xs font-semibold text-emerald-200">
-              {result ? "Refaire le Scan 360° Live" : "Scanner la Pièce en 360° (Caméra)"}
-            </span>
-            <span className="font-mono text-[10px] text-zinc-400">6 secteurs · Caméra arrière AR</span>
+            {result ? (
+              <RefreshCw className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Camera className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            <span>{result ? "Refaire le scan 360°" : "Scanner en 360°"}</span>
           </button>
 
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-center transition hover:border-zinc-600">
-            <Video className="h-6 w-6 text-zinc-300" />
-            <span className="text-xs font-semibold text-zinc-200">Vidéo 360° (Filmer / Importer)</span>
-            <span className="font-mono text-[10px] text-zinc-500">Extraction 6 frames en local</span>
-            <input
-              type="file"
-              accept="video/*"
-              capture="environment"
-              onChange={handleVideoUpload}
-              disabled={mode === "extracting" || mode === "analyzing"}
-              className="hidden"
-            />
-          </label>
-        </div>
-      )}
-
-      {(mode === "extracting" || mode === "analyzing") && (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 font-mono text-xs text-emerald-300">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-          <span>
-            {mode === "extracting"
-              ? `Extraction des 6 keyframes 360° (${progress}%)...`
-              : "Analyse IA 360° (humidité, moisissures, fissures)..."}
-          </span>
-        </div>
-      )}
-
-      {capturedFrames.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between font-mono text-[10px] text-zinc-500">
-            <span>KEYFRAMES 360° CAPTURÉES ({capturedFrames.length}/6)</span>
-            <span>JPEG 640px</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {capturedFrames.map((f) => (
-              <div key={f.sector} className="relative overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={f.previewUrl} alt={`Secteur ${f.angleDeg}°`} className="h-16 w-full object-cover" />
-                <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 font-mono text-[9px] text-emerald-300">
-                  {f.angleDeg}°
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {result && mode !== "camera" && mode !== "analyzing" && (
-        <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2 font-mono">
-            <span className="inline-flex items-center gap-1.5 text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>
-                Scan {result.coverageDeg ?? 360}° ({result.framesAnalyzed ?? 6} secteurs)
-              </span>
-            </span>
-            <div className="flex items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${result.engine === "gemini" ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" : "bg-zinc-800 text-zinc-400 border-zinc-700"}`}>{result.engine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span><span className="font-bold text-white">Score Murs : {result.wallScore}/100</span></div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-center font-mono">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2">
-              <div className="text-[10px] text-zinc-500">HUMIDITÉ</div>
-              <div className={`mt-0.5 font-bold ${result.humidityRisk > 60 ? "text-red-400" : "text-emerald-400"}`}>
-                {result.humidityRisk}%
-              </div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2">
-              <div className="text-[10px] text-zinc-500">MOISISSURE</div>
-              <div className={`mt-0.5 font-bold ${result.moldDetected ? "text-red-400" : "text-emerald-400"}`}>
-                {result.moldDetected ? "DÉTECTÉ" : "Aucun"}
-              </div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2">
-              <div className="text-[10px] text-zinc-500">FISSURES</div>
-              <div
-                className={`mt-0.5 font-bold ${
-                  result.cracksDetected || result.fissuresDetected ? "text-amber-400" : "text-emerald-400"
-                }`}
-              >
-                {result.cracksDetected || result.fissuresDetected ? "DÉTECTÉ" : "Aucune"}
-              </div>
-            </div>
-          </div>
-
-          <p className="text-zinc-300">{result.visualSummary}</p>
-
-          {result.observations && result.observations.length > 0 && (
-            <ul className="space-y-1 border-t border-zinc-800/80 pt-2 font-mono text-[11px] text-zinc-400">
-              {result.observations.slice(0, 6).map((obs, idx) => (
-                <li key={idx} className="leading-snug">
-                  • {obs}
-                </li>
-              ))}
-            </ul>
+          {!result && (
+            <label className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]">
+              <Video className="h-4 w-4" strokeWidth={1.75} />
+              <span>Importer une vidéo 360°</span>
+              <input
+                type="file"
+                accept="video/*"
+                capture="environment"
+                onChange={handleVideoUpload}
+                disabled={mode === "extracting" || mode === "analyzing"}
+                className="hidden"
+              />
+            </label>
           )}
-
-          <button
-            type="button"
-            onClick={startLive360Scan}
-            className="inline-flex items-center gap-1.5 pt-1 font-mono text-[11px] text-zinc-400 hover:text-emerald-300"
-          >
-            <RefreshCw className="h-3 w-3" />
-            <span>Relancer un balayage 360°</span>
-          </button>
         </div>
       )}
     </div>
