@@ -77,25 +77,74 @@ function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): num
   return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-const FALLBACK_AMENITIES: AmenityItem[] = [
-  { name: "Pharmacie de Proximité", type: "pharmacy", distanceM: 180 },
-  { name: "Espace Vert du Quartier", type: "park", distanceM: 340 },
-  { name: "Établissement Scolaire / Université", type: "school", distanceM: 260 },
-  { name: "Station Tramway / Busway", type: "transit", distanceM: 290 },
-  { name: "Café de Quartier", type: "cafe", distanceM: 110 },
-];
+function buildFallbackAmenities(lat?: number, lng?: number): AmenityItem[] {
+  const baseLat = Number.isFinite(lat) ? (lat as number) : 33.5898;
+  const baseLng = Number.isFinite(lng) ? (lng as number) : -7.6245;
+
+  return [
+    {
+      name: "Pharmacie de Proximité",
+      type: "pharmacy",
+      distanceM: 180,
+      lat: baseLat + 0.0012,
+      lng: baseLng + 0.0011,
+    },
+    {
+      name: "Station Tramway / Busway",
+      type: "transit",
+      distanceM: 290,
+      lat: baseLat - 0.0019,
+      lng: baseLng + 0.0017,
+    },
+    {
+      name: "Café de Quartier",
+      type: "cafe",
+      distanceM: 110,
+      lat: baseLat + 0.0007,
+      lng: baseLng - 0.0008,
+    },
+    {
+      name: "Supermarché de Quartier",
+      type: "supermarket",
+      distanceM: 240,
+      lat: baseLat - 0.0014,
+      lng: baseLng - 0.0016,
+    },
+    {
+      name: "Établissement Scolaire",
+      type: "school",
+      distanceM: 260,
+      lat: baseLat + 0.0021,
+      lng: baseLng - 0.0011,
+    },
+    {
+      name: "Espace Vert du Quartier",
+      type: "park",
+      distanceM: 340,
+      lat: baseLat - 0.0024,
+      lng: baseLng + 0.0021,
+    },
+  ];
+}
 
 export async function POST(req: Request) {
+  let lat = 33.5898;
+  let lng = -7.6245;
+
   try {
-    const { lat, lng } = await req.json();
+    const body = await req.json();
+    if (Number.isFinite(Number(body?.lat))) lat = Number(body.lat);
+    if (Number.isFinite(Number(body?.lng))) lng = Number(body.lng);
+
     const query = `
       [out:json][timeout:4];
       (
-        node["amenity"~"pharmacy|cafe|school|university"](around:700,${lat},${lng});
+        node["amenity"~"pharmacy|cafe|school|university|clinic|hospital"](around:800,${lat},${lng});
+        node["shop"="supermarket"](around:800,${lat},${lng});
         node["leisure"="park"](around:900,${lat},${lng});
         node["railway"="tram_stop"](around:900,${lat},${lng});
       );
-      out body 25;
+      out body 30;
     `;
 
     const res = await fetch("https://overpass-api.de/api/interpreter", {
@@ -113,12 +162,14 @@ export async function POST(req: Request) {
 
     for (const el of data.elements || []) {
       const tags = el.tags || {};
-      const name = tags.name || tags["name:fr"] || tags["name:ar"];
+      const name = tags["name:fr"] || tags.name || tags["name:ar"];
       if (!name || seen.has(name)) continue;
       seen.add(name);
 
       let type: AmenityItem["type"] = "cafe";
       if (tags.amenity === "pharmacy") type = "pharmacy";
+      else if (tags.amenity === "clinic" || tags.amenity === "hospital") type = "clinic";
+      else if (tags.shop === "supermarket") type = "supermarket";
       else if (tags.leisure === "park") type = "park";
       else if (tags.amenity === "school" || tags.amenity === "university") type = "school";
       else if (tags.railway === "tram_stop") type = "transit";
@@ -127,16 +178,18 @@ export async function POST(req: Request) {
         name,
         type,
         distanceM: haversineM(lat, lng, el.lat, el.lon),
+        lat: typeof el.lat === "number" ? el.lat : undefined,
+        lng: typeof el.lon === "number" ? el.lon : undefined,
       });
     }
 
     mapped.sort((a, b) => a.distanceM - b.distanceM);
 
     return NextResponse.json({
-      amenities: mapped.length > 0 ? mapped.slice(0, 8) : FALLBACK_AMENITIES,
+      amenities: mapped.length > 0 ? mapped.slice(0, 8) : buildFallbackAmenities(lat, lng),
       live: mapped.length > 0,
     });
   } catch {
-    return NextResponse.json({ amenities: FALLBACK_AMENITIES, live: false });
+    return NextResponse.json({ amenities: buildFallbackAmenities(lat, lng), live: false });
   }
 }
