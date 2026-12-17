@@ -56,9 +56,9 @@ export default function AcousticLab({ result, onComplete }: Props) {
       });
       streamRef.current = stream;
 
-     if (ctx.state === "suspended") {
+      if (ctx.state === "suspended") {
         await ctx.resume();
-     }
+      }
 
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
@@ -110,17 +110,17 @@ export default function AcousticLab({ result, onComplete }: Props) {
         if (canvas) {
           const c = canvas.getContext("2d");
           if (c) {
-            c.fillStyle = "#09090b";
+            c.fillStyle = "#0D0F14";
             c.fillRect(0, 0, canvas.width, canvas.height);
 
-            c.strokeStyle = "#18181b";
+            c.strokeStyle = "rgba(255,255,255,0.08)";
             c.lineWidth = 1;
             c.beginPath();
             c.moveTo(0, canvas.height / 2);
             c.lineTo(canvas.width, canvas.height / 2);
             c.stroke();
 
-            c.strokeStyle = db > 60 ? "#ef4444" : db > 48 ? "#f59e0b" : "#10b981";
+            c.strokeStyle = db > 60 ? "#EF4444" : db > 48 ? "#F59E0B" : "#10B981";
             c.lineWidth = 2;
             c.beginPath();
             const slice = canvas.width / timeData.length;
@@ -176,64 +176,76 @@ export default function AcousticLab({ result, onComplete }: Props) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="font-mono text-[11px] uppercase text-zinc-400">
-            {phase === "ambient" && "Phase 1/2 : Silence — Mesure bruit rue..."}
-            {phase === "clap" && (
-              <span className="inline-flex items-center gap-1.5 font-bold text-amber-400">
-                <Hand className="h-3.5 w-3.5" />
-                {clapDetected ? "Clap capté ! Calcul de réverbération..." : "Phase 2/2 : TAPEZ DANS VOS MAINS !"}
-              </span>
-            )}
-            {phase === "idle" && "Oscilloscope Acoustique (Seuil OMS nuit < 45 dB)"}
-          </div>
-          <div className="font-mono text-2xl font-bold text-white">
-            {running ? liveDb : result?.ambientDb ?? "--"} <span className="text-xs text-zinc-500">dB</span>
-          </div>
+    <div className="flex flex-col items-center gap-5">
+      {/* Live dB Hero */}
+      <div className="text-center">
+        <div className="text-[48px] font-bold leading-none tracking-[-0.03em] text-white">
+          {running ? liveDb : result?.ambientDb ?? "--"}{" "}
+          <span className="text-xl font-medium text-white/50">dB</span>
         </div>
+        <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-white/60">
+          {phase === "ambient" && (
+            <>
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
+              <span>Silence — mesure ambiante</span>
+            </>
+          )}
+          {phase === "clap" && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-white">
+              <Hand className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{clapDetected ? "Écho capté" : "Tapez dans vos mains"}</span>
+            </span>
+          )}
+          {phase === "idle" && <span>Seuil OMS nuit &lt; 45 dB</span>}
+        </div>
+      </div>
 
+      {/* Minimalist Waveform Card */}
+      <div className="w-full overflow-hidden rounded-2xl border border-white/[0.10] bg-[#0D0F14] p-3">
         <canvas
           ref={canvasRef}
           width={560}
           height={110}
-          className="h-28 w-full rounded-lg border border-zinc-900 bg-zinc-950"
+          className="h-28 w-full rounded-xl bg-[#0D0F14]"
         />
-
-        {result && (
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center font-mono text-xs">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
-              <div className="text-[10px] text-zinc-500">BRUIT MOYEN</div>
-              <div className={`mt-0.5 font-bold ${result.ambientDb > 55 ? "text-red-400" : "text-emerald-400"}`}>
-                {result.ambientDb} dB
-              </div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
-              <div className="text-[10px] text-zinc-500">ÉCHO RT60</div>
-              <div className="mt-0.5 font-bold text-white">{result.echoMs} ms</div>
-            </div>
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
-              <div className="text-[10px] text-zinc-500">ISOLATION</div>
-              <div className="mt-0.5 font-bold text-emerald-400">{result.isolationGrade}</div>
-            </div>
-          </div>
-        )}
       </div>
 
+      {/* 3-Column Borderless Results */}
+      {result && (
+        <div className="grid w-full grid-cols-3 pt-1 text-center">
+          <div>
+            <div className="text-lg font-semibold text-white">{result.ambientDb} dB</div>
+            <div className="mt-0.5 text-[11px] text-white/45">Ambiant</div>
+          </div>
+          <div>
+            <div className="text-lg font-semibold text-white">{result.echoMs} ms</div>
+            <div className="mt-0.5 text-[11px] text-white/45">Écho</div>
+          </div>
+          <div>
+            <div className="text-lg font-semibold text-white">{result.isolationGrade}</div>
+            <div className="mt-0.5 text-[11px] text-white/45">Isolation</div>
+          </div>
+        </div>
+      )}
+
+      {/* Primary Action Button */}
       <button
         type="button"
         onClick={startDiagnostic}
         disabled={running}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 py-3 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+        className={`flex h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition active:scale-[0.99] disabled:opacity-50 ${
+          result
+            ? "border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl hover:bg-white/[0.14]"
+            : "bg-white text-[#0D0F14] hover:bg-white/90"
+        }`}
       >
-        {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
+        {running ? (
+          <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+        ) : (
+          <Volume2 className="h-4 w-4" strokeWidth={1.75} />
+        )}
         <span>
-          {running
-            ? "Acquisition micro en cours (5.5s)..."
-            : result
-            ? "Refaire le test acoustique"
-            : "Démarrer Oscilloscope + Test Clap"}
+          {running ? "Mesure en cours..." : result ? "Refaire le test" : "Lancer le test"}
         </span>
       </button>
     </div>
