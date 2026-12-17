@@ -45,24 +45,28 @@ function getSolarExposureInfo(cardinal: CardinalFr): {
   if (cardinal === "Sud" || cardinal === "Sud-Est" || cardinal === "Sud-Ouest") {
     return {
       label: "Ensoleillement optimal",
-      toneClass: "border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]",
+      toneClass:
+        "!border-[#10B981]/40 !bg-[#10B981]/12 !text-[#059669] dark:!border-[#10B981]/35 dark:!bg-[#10B981]/12 dark:!text-[#10B981]",
     };
   }
   if (cardinal === "Est") {
     return {
       label: "Soleil du matin",
-      toneClass: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+      toneClass:
+        "!border-amber-500/40 !bg-amber-500/10 !text-amber-700 dark:!border-amber-400/30 dark:!bg-amber-400/10 dark:!text-amber-300",
     };
   }
   if (cardinal === "Ouest") {
     return {
       label: "Soleil d'après-midi",
-      toneClass: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+      toneClass:
+        "!border-amber-500/40 !bg-amber-500/10 !text-amber-700 dark:!border-amber-400/30 dark:!bg-amber-400/10 dark:!text-amber-300",
     };
   }
   return {
     label: "Faible ensoleillement (façade Nord)",
-    toneClass: "border-white/15 bg-white/[0.06] text-white/75",
+    toneClass:
+      "!border-[#CBD5E1] !bg-white !text-[#465568] dark:!border-white/15 dark:!bg-white/[0.06] dark:!text-white/75",
   };
 }
 
@@ -254,9 +258,11 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
       {/* Live Heading Hero + Shared Hero Control Pill */}
       <div className="flex w-full flex-col items-center text-center">
         <StepChrome delay={0.03}>
-          <div className="text-[42px] font-bold leading-none tracking-[-0.03em] text-white">
+          <div className="text-[42px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
             {normalizedAzimuth}°{" "}
-            <span className="text-2xl font-medium text-white/65">{cardinalLabel}</span>
+            <span className="text-2xl font-medium text-[#5D6A7B] dark:text-white/65">
+              {cardinalLabel}
+            </span>
           </div>
         </StepChrome>
 
@@ -273,8 +279,8 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
                 sensorStatus === "active"
                   ? "bg-[#10B981]"
                   : sensorStatus === "checking"
-                  ? "animate-pulse bg-white/50"
-                  : "bg-amber-300"
+                  ? "animate-pulse bg-[#7B8796] dark:bg-white/50"
+                  : "bg-amber-500 dark:bg-amber-300"
               }`}
             />
             <span>{exposure.label}</span>
@@ -282,18 +288,18 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
         </div>
 
         <StepChrome delay={0.07}>
-          <p className="mt-2 text-xs text-white/55">
+          <p className="mt-2 text-xs text-[#5D6A7B] dark:text-white/55">
             Pointez le téléphone vers la fenêtre principale
           </p>
 
-          <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-white/45">
+          <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-[#7B8796] dark:text-white/45">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 sensorStatus === "active"
                   ? "bg-[#10B981]"
                   : sensorStatus === "checking"
-                  ? "animate-pulse bg-white/50"
-                  : "bg-white/30"
+                  ? "animate-pulse bg-[#7B8796] dark:bg-white/50"
+                  : "bg-[#CBD5E1] dark:bg-white/30"
               }`}
             />
             <span>
@@ -305,14 +311,14 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
                 ? "Boussole en attente"
                 : "Mode manuel"}
             </span>
-            <span className="text-white/25">•</span>
+            <span className="text-[#CBD5E1] dark:text-white/25">•</span>
             <span>Ensoleillement &amp; Orientation</span>
           </div>
         </StepChrome>
       </div>
 
       {/* Minimalist Radar Dial with Detached & Docked Center Sensor Orb + Satellite Micro-Badges */}
-      <div className="relative flex items-center justify-center rounded-3xl border border-white/[0.10] bg-white/[0.04] p-3.5 backdrop-blur-xl">
+      <div className="relative flex items-center justify-center rounded-3xl border border-[#CBD5E1] bg-white p-3.5 shadow-[0_10px_28px_rgba(70,85,104,0.08)] backdrop-blur-xl dark:border-white/[0.10] dark:bg-white/[0.04] dark:shadow-none">
         {/* Orbiting Satellite #1: Winter sun hours */}
         <OrbitPopIcon
           delay={0.23}
@@ -320,7 +326,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           initialRotate={-18}
           className="pointer-events-none absolute -left-2.5 -top-2.5 z-20"
         >
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2.5 py-1 text-[10px] font-semibold text-amber-300 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-600 shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-amber-300 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
             <Sun className="h-3 w-3" strokeWidth={2} />
             <span>{info.sunHoursWinter}h</span>
           </span>
@@ -333,20 +339,27 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           initialRotate={18}
           className="pointer-events-none absolute -bottom-2.5 -right-2.5 z-20"
         >
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2.5 py-1 text-[10px] font-semibold text-white/85 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#465568] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-white/85 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
             <Wind className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
             <span>{windKmh} km/h</span>
           </span>
         </OrbitPopIcon>
 
         <svg width="224" height="224" viewBox="0 0 240 240" className="overflow-visible">
-          <circle cx={cx} cy={cy} r="96" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="1" />
+          <circle
+            cx={cx}
+            cy={cy}
+            r="96"
+            fill="none"
+            className="stroke-[#CBD5E1] dark:stroke-white/12"
+            strokeWidth="1"
+          />
           <circle
             cx={cx}
             cy={cy}
             r="64"
             fill="none"
-            stroke="rgba(255,255,255,0.06)"
+            className="stroke-[#E4E7EC] dark:stroke-white/[0.08]"
             strokeDasharray="3 4"
             strokeWidth="1"
           />
@@ -355,7 +368,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             d="M 190 165 A 82 82 0 0 1 50 165"
             fill="none"
             stroke="#F59E0B"
-            strokeOpacity="0.65"
+            strokeOpacity="0.72"
             strokeWidth="3"
             strokeLinecap="round"
           />
@@ -363,21 +376,41 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             d="M 55 52 A 92 92 0 0 1 185 52"
             fill="none"
             stroke="#94A3B8"
-            strokeOpacity="0.35"
+            strokeOpacity="0.45"
             strokeWidth="2.5"
             strokeDasharray="4 4"
           />
 
-          <text x={cx} y="15" textAnchor="middle" className="fill-white/50 text-[11px] font-semibold">
+          <text
+            x={cx}
+            y="15"
+            textAnchor="middle"
+            className="fill-[#5D6A7B] text-[11px] font-semibold dark:fill-white/50"
+          >
             N
           </text>
-          <text x={cx} y="233" textAnchor="middle" className="fill-white/80 text-[11px] font-semibold">
+          <text
+            x={cx}
+            y="233"
+            textAnchor="middle"
+            className="fill-[#465568] text-[11px] font-bold dark:fill-white/80"
+          >
             S
           </text>
-          <text x="229" y={cy + 4} textAnchor="middle" className="fill-white/40 text-[11px] font-medium">
+          <text
+            x="229"
+            y={cy + 4}
+            textAnchor="middle"
+            className="fill-[#7B8796] text-[11px] font-medium dark:fill-white/40"
+          >
             E
           </text>
-          <text x="11" y={cy + 4} textAnchor="middle" className="fill-white/40 text-[11px] font-medium">
+          <text
+            x="11"
+            y={cy + 4}
+            textAnchor="middle"
+            className="fill-[#7B8796] text-[11px] font-medium dark:fill-white/40"
+          >
             O
           </text>
 
@@ -391,14 +424,20 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             strokeLinecap="round"
           />
           <circle cx={x2} cy={y2} r="5.5" fill={beamColor} />
-          <circle cx={cx} cy={cy} r="22" fill="#0D0F14" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" />
+          <circle
+            cx={cx}
+            cy={cy}
+            r="22"
+            className="fill-[#F9FAFC] stroke-[#CBD5E1] dark:fill-[#0F141B] dark:stroke-white/18"
+            strokeWidth="1.5"
+          />
         </svg>
 
         {/* Anchor B (layoutId="scan-sensor-orb"): Detached from Step 1 pill and docked at radar hub */}
         <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
           <ScanSensorOrb
             size="md"
-            tone={sensorStatus === "active" ? "emerald" : "obsidian"}
+            tone={sensorStatus === "active" ? "emerald" : "glass"}
             pulse={sensorStatus === "active"}
           >
             <Compass className="h-5 w-5" strokeWidth={1.85} />
@@ -412,7 +451,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           <button
             type="button"
             onClick={handleActivateCompass}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-[0.99]"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#465568] shadow-sm transition hover:bg-[#ECEFF3] active:scale-[0.99] dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:backdrop-blur-xl dark:hover:bg-white/[0.14]"
           >
             <Compass className="h-4 w-4" strokeWidth={1.75} />
             <span>Activer la Boussole</span>
@@ -420,7 +459,9 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
         </StepChrome>
       )}
 
-      {sensorError && <p className="text-center text-xs text-white/55">{sensorError}</p>}
+      {sensorError && (
+        <p className="text-center text-xs text-[#5D6A7B] dark:text-white/55">{sensorError}</p>
+      )}
 
       {/* Manual Fallback Slider */}
       {showManualFallback && (
@@ -436,9 +477,9 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
               onChangeAzimuth(val);
             }}
             aria-label="Orientation manuelle en degrés"
-            className="w-full accent-white"
+            className="w-full accent-[#465568] dark:accent-white"
           />
-          <div className="flex justify-between text-[11px] text-white/40">
+          <div className="flex justify-between text-[11px] text-[#7B8796] dark:text-white/40">
             <span>0° N</span>
             <span>90° E</span>
             <span>180° S</span>
@@ -450,16 +491,20 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
       {/* 3-Column Borderless Solar Metrics */}
       <StepChrome delay={0.11} className="grid w-full grid-cols-3 pt-1 text-center">
         <div>
-          <div className="text-lg font-semibold text-white">{info.sunHoursWinter}h/j</div>
-          <div className="mt-0.5 text-[11px] text-white/45">Soleil hiver</div>
+          <div className="text-lg font-semibold text-[#465568] dark:text-white">
+            {info.sunHoursWinter}h/j
+          </div>
+          <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Soleil hiver</div>
         </div>
         <div>
-          <div className="text-lg font-semibold text-white">{windKmh} km/h</div>
-          <div className="mt-0.5 text-[11px] text-white/45">Vent</div>
+          <div className="text-lg font-semibold text-[#465568] dark:text-white">
+            {windKmh} km/h
+          </div>
+          <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Vent</div>
         </div>
         <div>
-          <div className="text-lg font-semibold text-white">{liveSolarScore}</div>
-          <div className="mt-0.5 text-[11px] text-white/45">Score /100</div>
+          <div className="text-lg font-semibold text-[#465568] dark:text-white">{liveSolarScore}</div>
+          <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Score /100</div>
         </div>
       </StepChrome>
     </div>

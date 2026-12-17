@@ -11,32 +11,44 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#0D0F14",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F4F4F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#0F141B" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
 };
 
 export const metadata: Metadata = {
-  title: "DarSense — Scanner Qualité de Vie & Santé Immobilière | Casablanca",
+  title: "HomePulse — Laboratoire Virtuel & Diagnostic Home Score | Casablanca",
   description:
-    "Laboratoire virtuel IA pour diagnostiquer humidité, bruit, soleil, réseau et compatibilité santé avant de louer ou acheter à Casablanca.",
-  icons: {
-    icon: "/icon.svg",
-    shortcut: "/icon.svg",
-    apple: "/icon.svg",
+    "Le laboratoire virtuel de poche pour évaluer ensoleillement, acoustique, humidité 360°, réseau et compatibilité santé avant de signer à Casablanca.",
+  applicationName: "HomePulse",
+  openGraph: {
+    title: "HomePulse — Diagnostic Home Score & Qualité de Vie | Casablanca",
+    description:
+      "Analysez ensoleillement, acoustique, humidité 360°, réseau et profil santé avant de louer ou acheter à Casablanca.",
+    siteName: "HomePulse",
+    locale: "fr_MA",
+    type: "website",
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
-    title: "DarSense",
+    statusBarStyle: "default",
+    title: "HomePulse",
   },
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('homepulse-theme');var theme=(t==='dark'||t==='light')?t:'light';var d=document.documentElement;d.classList.remove('light','dark');d.classList.add(theme);d.style.colorScheme=theme;}catch(e){document.documentElement.classList.add('light');}})();`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`dark ${plusJakartaSans.variable}`}>
-      <body className="min-h-screen bg-[#0D0F14] font-sans text-white antialiased selection:bg-white/20">
+    <html lang="fr" className={plusJakartaSans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-[var(--hp-bg)] font-sans text-[var(--hp-text)] antialiased selection:bg-[#465568]/20 dark:selection:bg-white/20">
         <AppShell>{children}</AppShell>
       </body>
     </html>

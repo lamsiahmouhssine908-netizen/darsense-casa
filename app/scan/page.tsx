@@ -40,6 +40,7 @@ import {
   StepChrome,
   useScanCameraController,
 } from "@/components/ScanMotion";
+import ThemeToggle from "@/components/ThemeToggle";
 
 type GpsStatus = "idle" | "locating" | "locked" | "error";
 
@@ -356,22 +357,22 @@ export default function ScanPage() {
       direction={direction}
       transitionSeq={transitionSeq}
     >
-      <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
+      <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
         {/* Main Mobile-First Vertical Canvas */}
-        <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#0D0F14] sm:min-h-[800px] sm:max-w-[430px] sm:overflow-hidden sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:bg-[#13161D]/70 sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
-          {/* Top Bar: Frosted Back + 5-Step Progress Track with Gliding Anchor C + Frosted Demo */}
-          <header className="relative z-40 flex items-center justify-between gap-3 px-5 pt-5">
+        <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F4F4F4] dark:bg-[#0F141B] sm:min-h-[800px] sm:max-w-[430px] sm:overflow-hidden sm:rounded-[38px] sm:border sm:border-[#CBD5E1] sm:bg-[#F9FAFC] sm:shadow-[0_28px_80px_rgba(43,54,69,0.14)] dark:sm:border-white/[0.12] dark:sm:bg-[#141B24]/95 dark:sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
+          {/* Top Bar: Frosted Back + 5-Step Progress Track with Gliding Anchor C + Theme Toggle + Demo */}
+          <header className="relative z-40 flex items-center justify-between gap-2 px-4 pt-5">
             <button
               type="button"
               onClick={handleBack}
               aria-label="Retour"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_4px_14px_rgba(70,85,104,0.08)] backdrop-blur-xl transition hover:bg-white active:scale-95 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
             </button>
 
             <div className="flex flex-1 flex-col items-center gap-1.5">
-              <div className="flex w-full max-w-[196px] items-center gap-1.5">
+              <div className="flex w-full max-w-[180px] items-center gap-1.5">
                 {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => (
                   <button
                     key={n}
@@ -380,17 +381,17 @@ export default function ScanPage() {
                     aria-label={SCAN_STEP_LABELS[n]}
                     className={`h-1 flex-1 rounded-full transition-colors ${
                       n === step
-                        ? "bg-white"
+                        ? "bg-[#465568] dark:bg-white"
                         : n < step || completedSteps[n]
-                        ? "bg-[#10B981]/75"
-                        : "bg-white/15"
+                        ? "bg-[#10B981]/80"
+                        : "bg-[#CBD5E1] dark:bg-white/15"
                     }`}
                   />
                 ))}
               </div>
 
               {/* Anchor C (layoutId="scan-progress-badge"): Glides horizontally across active step slots */}
-              <div className="grid h-5 w-full max-w-[210px] grid-cols-5 items-center">
+              <div className="grid h-5 w-full max-w-[196px] grid-cols-5 items-center">
                 {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => (
                   <div
                     key={n}
@@ -406,20 +407,23 @@ export default function ScanPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={runInstantDemo}
-              disabled={generating}
-              aria-label="Démo Rapide"
-              title="Démo Rapide"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95 disabled:opacity-50"
-            >
-              {generating ? (
-                <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
-              ) : (
-                <Zap className="h-[18px] w-[18px]" strokeWidth={1.75} />
-              )}
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <ThemeToggle size="sm" />
+              <button
+                type="button"
+                onClick={runInstantDemo}
+                disabled={generating}
+                aria-label="Démo Rapide"
+                title="Démo Rapide"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_4px_14px_rgba(70,85,104,0.08)] backdrop-blur-xl transition hover:bg-white active:scale-95 disabled:opacity-50 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
+              >
+                {generating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <Zap className="h-4 w-4" strokeWidth={1.75} />
+                )}
+              </button>
+            </div>
           </header>
 
           {/* Tactile Stacked Step Pills + Per-Letter Kinetic Title + Opposing-Diagonal Micro-Icons */}
@@ -443,7 +447,7 @@ export default function ScanPage() {
                       initialRotate={-18}
                       className="pointer-events-none absolute -left-8 -top-1 z-20"
                     >
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#141821]/95 text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#059669] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-[#10B981] dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
                         <LocateFixed className="h-3.5 w-3.5" strokeWidth={2} />
                       </span>
                     </OrbitPopIcon>
@@ -455,10 +459,10 @@ export default function ScanPage() {
                       className="pointer-events-none absolute -bottom-1 -right-8 z-20"
                     >
                       <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-full border bg-[#141821]/95 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border bg-white shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:bg-[#171E28]/95 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)] ${
                           gpsStatus === "locked"
-                            ? "border-[#10B981]/50 text-[#10B981]"
-                            : "border-white/[0.16] text-white/80"
+                            ? "border-[#10B981]/50 text-[#059669] dark:text-[#10B981]"
+                            : "border-[#CBD5E1] text-[#465568] dark:border-white/[0.16] dark:text-white/80"
                         }`}
                       >
                         {gpsStatus === "locked" ? (
@@ -470,7 +474,7 @@ export default function ScanPage() {
                     </OrbitPopIcon>
 
                     <StepChrome delay={0.02}>
-                      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-white backdrop-blur-xl">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#465568] shadow-[0_10px_28px_rgba(70,85,104,0.1)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-white dark:shadow-none">
                         {gpsStatus === "locating" || resolvingAddress ? (
                           <Loader2 className="h-7 w-7 animate-spin" strokeWidth={1.75} />
                         ) : (
@@ -481,7 +485,7 @@ export default function ScanPage() {
                   </div>
 
                   <StepChrome delay={0.05}>
-                    <div className="mt-4 text-[40px] font-bold leading-none tracking-[-0.03em] text-white">
+                    <div className="mt-4 text-[40px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
                       {gpsStatus === "locked" && gpsAccuracy !== null
                         ? `±${gpsAccuracy} m`
                         : gpsStatus === "locating"
@@ -489,14 +493,14 @@ export default function ScanPage() {
                         : "GPS"}
                     </div>
 
-                    <div className="mt-2.5 inline-flex items-center gap-2 text-xs text-white/60">
+                    <div className="mt-2.5 inline-flex items-center gap-2 text-xs text-[#5D6A7B] dark:text-white/60">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           gpsStatus === "locked"
                             ? "bg-[#10B981]"
                             : gpsStatus === "locating"
-                            ? "animate-pulse bg-white/50"
-                            : "bg-white/30"
+                            ? "animate-pulse bg-[#7B8796] dark:bg-white/50"
+                            : "bg-[#CBD5E1] dark:bg-white/30"
                         }`}
                       />
                       <span>
@@ -512,10 +516,10 @@ export default function ScanPage() {
                   </StepChrome>
                 </div>
 
-                {/* Minimal Frosted Inputs */}
+                {/* Minimal Inputs */}
                 <StepChrome delay={0.07} className="space-y-2.5">
-                  <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
-                    <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
+                  <div className="rounded-2xl border border-[#CBD5E1] bg-white px-4 py-3 shadow-[0_6px_18px_rgba(70,85,104,0.05)] backdrop-blur-xl dark:border-white/[0.10] dark:bg-white/[0.06] dark:shadow-none">
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#7B8796] dark:text-white/40">
                       Quartier
                     </label>
                     <input
@@ -525,24 +529,26 @@ export default function ScanPage() {
                         neighborhoodEditedRef.current = true;
                         setNeighborhood(e.target.value);
                       }}
-                      className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
+                      className="mt-1 w-full bg-transparent text-sm font-medium text-[#2B3645] focus:outline-none dark:text-white"
                     />
                   </div>
 
-                  <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3 backdrop-blur-xl">
-                    <label className="block text-[10px] font-medium uppercase tracking-wider text-white/40">
+                  <div className="rounded-2xl border border-[#CBD5E1] bg-white px-4 py-3 shadow-[0_6px_18px_rgba(70,85,104,0.05)] backdrop-blur-xl dark:border-white/[0.10] dark:bg-white/[0.06] dark:shadow-none">
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#7B8796] dark:text-white/40">
                       Logement
                     </label>
                     <input
                       type="text"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="mt-1 w-full bg-transparent text-sm font-medium text-white focus:outline-none"
+                      className="mt-1 w-full bg-transparent text-sm font-medium text-[#2B3645] focus:outline-none dark:text-white"
                     />
                   </div>
                 </StepChrome>
 
-                {gpsError && <p className="text-center text-xs text-white/55">{gpsError}</p>}
+                {gpsError && (
+                  <p className="text-center text-xs text-[#5D6A7B] dark:text-white/55">{gpsError}</p>
+                )}
 
                 {/* Anchor A (`scan-hero-pill`) + Docked Anchor B (`scan-sensor-orb`) */}
                 <div className="flex flex-col gap-2.5 pt-1">
@@ -566,7 +572,7 @@ export default function ScanPage() {
                         <button
                           type="button"
                           onClick={() => locateUser(true)}
-                          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#465568] transition hover:bg-[#ECEFF3] dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:backdrop-blur-xl dark:hover:bg-white/[0.14]"
                         >
                           <LocateFixed className="h-4 w-4" strokeWidth={1.75} />
                           <span>Actualiser ma position</span>
@@ -601,7 +607,7 @@ export default function ScanPage() {
                         <button
                           type="button"
                           onClick={() => goToStep(2, "zoom-through")}
-                          className="flex h-12 w-full items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+                          className="flex h-12 w-full items-center justify-center rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#465568] transition hover:bg-[#ECEFF3] dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:backdrop-blur-xl dark:hover:bg-white/[0.14]"
                         >
                           Continuer
                         </button>
@@ -626,7 +632,7 @@ export default function ScanPage() {
                   <button
                     type="button"
                     onClick={confirmSolar}
-                    className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.98]"
+                    className="flex h-[52px] w-full items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold text-white shadow-[0_12px_30px_rgba(70,85,104,0.24)] transition hover:bg-[#374454] active:scale-[0.98] dark:bg-white dark:text-[#0F141B] dark:shadow-none dark:hover:bg-white/90"
                   >
                     Continuer
                   </button>
@@ -668,7 +674,7 @@ export default function ScanPage() {
                     <button
                       type="button"
                       onClick={() => goToStep(5, "zoom-through")}
-                      className="flex h-[52px] w-full items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.98]"
+                      className="flex h-[52px] w-full items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold text-white shadow-[0_12px_30px_rgba(70,85,104,0.24)] transition hover:bg-[#374454] active:scale-[0.98] dark:bg-white dark:text-[#0F141B] dark:shadow-none dark:hover:bg-white/90"
                     >
                       Continuer
                     </button>
@@ -690,7 +696,7 @@ export default function ScanPage() {
                         });
                         goToStep(5, "zoom-through");
                       }}
-                      className="w-full py-2 text-center text-xs font-medium text-white/45 transition hover:text-white/80"
+                      className="w-full py-2 text-center text-xs font-medium text-[#5D6A7B] transition hover:text-[#2B3645] dark:text-white/45 dark:hover:text-white/80"
                     >
                       Passer cette étape
                     </button>
@@ -710,7 +716,7 @@ export default function ScanPage() {
                       initialRotate={-18}
                       className="pointer-events-none absolute -left-10 -top-1 z-20"
                     >
-                      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2 py-1 text-[10px] font-semibold text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2 py-1 text-[10px] font-semibold text-[#059669] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-[#10B981] dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
                         <Signal className="h-3 w-3" strokeWidth={2} />
                         <span>{networkResult ? networkResult.effectiveType : "5G"}</span>
                       </span>
@@ -722,7 +728,7 @@ export default function ScanPage() {
                       initialRotate={18}
                       className="pointer-events-none absolute -bottom-1 -right-10 z-20"
                     >
-                      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.16] bg-[#141821]/95 px-2 py-1 text-[10px] font-semibold text-white/85 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2 py-1 text-[10px] font-semibold text-[#465568] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-white/85 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
                         <Activity className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
                         <span>{networkResult ? `${networkResult.pingMs} ms` : "Ping"}</span>
                       </span>
@@ -743,12 +749,14 @@ export default function ScanPage() {
                   </div>
 
                   <StepChrome delay={0.04}>
-                    <div className="mt-5 text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+                    <div className="mt-5 text-[44px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
                       {networkResult ? `${networkResult.downloadMbps}` : "--"}{" "}
-                      <span className="text-xl font-medium text-white/50">Mbps</span>
+                      <span className="text-xl font-medium text-[#7B8796] dark:text-white/50">
+                        Mbps
+                      </span>
                     </div>
 
-                    <p className="mt-2 text-xs text-white/55">
+                    <p className="mt-2 text-xs text-[#5D6A7B] dark:text-white/55">
                       {testingNet
                         ? "Mesure 4G/5G en cours..."
                         : networkResult
@@ -761,20 +769,28 @@ export default function ScanPage() {
                 {networkResult && (
                   <StepChrome delay={0.06} className="grid grid-cols-3 pt-1 text-center">
                     <div>
-                      <div className="text-lg font-semibold text-white">
+                      <div className="text-lg font-semibold text-[#465568] dark:text-white">
                         {networkResult.downloadMbps} Mbps
                       </div>
-                      <div className="mt-0.5 text-[11px] text-white/45">Débit</div>
+                      <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
+                        Débit
+                      </div>
                     </div>
                     <div>
-                      <div className="text-lg font-semibold text-white">{networkResult.pingMs} ms</div>
-                      <div className="mt-0.5 text-[11px] text-white/45">Latence</div>
+                      <div className="text-lg font-semibold text-[#465568] dark:text-white">
+                        {networkResult.pingMs} ms
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
+                        Latence
+                      </div>
                     </div>
                     <div>
-                      <div className="text-lg font-semibold text-white">
+                      <div className="text-lg font-semibold text-[#465568] dark:text-white">
                         {networkResult.effectiveType}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-white/45">Signal</div>
+                      <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
+                        Signal
+                      </div>
                     </div>
                   </StepChrome>
                 )}
@@ -799,7 +815,7 @@ export default function ScanPage() {
                           type="button"
                           onClick={runNetworkTest}
                           disabled={testingNet}
-                          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] disabled:opacity-50"
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#465568] transition hover:bg-[#ECEFF3] disabled:opacity-50 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:backdrop-blur-xl dark:hover:bg-white/[0.14]"
                         >
                           <span>Relancer le test</span>
                         </button>
@@ -827,7 +843,7 @@ export default function ScanPage() {
             )}
           </ScanCameraStage>
 
-          {/* Gravity Unstack Cascade Exit + Clean DarSense Emblem Lockup before routing to /report */}
+          {/* Gravity Unstack Cascade Exit + Official HomePulse Emblem Lockup before routing to /report */}
           <CascadeExit active={phase === "cascade-exit"} />
         </div>
       </div>

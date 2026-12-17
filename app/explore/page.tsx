@@ -11,11 +11,13 @@ import {
   PropertyScan,
 } from "@/lib/types";
 import { fetchAllScans, subscribeToLiveScans } from "@/lib/storage";
+import HomePulseLogo from "@/components/HomePulseLogo";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const CasaMap = dynamic(() => import("@/components/CasaMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[46vh] min-h-[340px] w-full items-center justify-center bg-[#13161D] text-xs text-white/45 sm:h-[440px]">
+    <div className="flex h-[46vh] min-h-[340px] w-full items-center justify-center bg-[#E4E7EC] text-xs text-[#5D6A7B] dark:bg-[#171E28] dark:text-white/45 sm:h-[440px]">
       Chargement de la carte...
     </div>
   ),
@@ -110,34 +112,34 @@ export default function ExplorePage() {
     });
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] pb-24">
-      {/* Full-Bleed Map Section with Floating Frosted Search Pill */}
+    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] pb-24 text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white">
+      {/* Full-Bleed Map Section with Floating Frosted Search Pill & Theme Toggle */}
       <div className="relative w-full">
         <CasaMap items={ranked} highlightedId={customOrder?.[0] ?? null} />
 
-        {/* Subtle bottom fade from map into obsidian canvas */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-16 bg-gradient-to-t from-[#0D0F14] to-transparent" />
+        {/* Subtle bottom fade from map into theme canvas */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-16 bg-gradient-to-t from-[#F4F4F4] to-transparent dark:from-[#0F141B]" />
 
-        {/* Floating Top Bar: Back Button + Frosted AI Search Pill */}
-        <div className="absolute inset-x-0 top-4 z-[500] mx-auto flex max-w-2xl items-center gap-2.5 px-4">
+        {/* Floating Top Bar: Back Button + Frosted AI Search Pill + Theme Toggle */}
+        <div className="absolute inset-x-0 top-4 z-[500] mx-auto flex max-w-2xl items-center gap-2 px-4">
           <Link
             href="/"
             aria-label="Retour à l'accueil"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.16] bg-[#0D0F14]/75 text-white backdrop-blur-xl transition hover:bg-[#0D0F14]/90 active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/88 text-[#465568] shadow-[0_8px_24px_rgba(43,54,69,0.14)] backdrop-blur-xl transition hover:bg-white active:scale-95 dark:border-white/[0.16] dark:bg-[#0F141B]/78 dark:text-white dark:shadow-none dark:hover:bg-[#0F141B]/92"
           >
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </Link>
 
           <form
             onSubmit={handleAiSearch}
-            className="flex h-11 flex-1 items-center gap-2 rounded-full border border-white/[0.16] bg-[#0D0F14]/75 pl-4 pr-1.5 backdrop-blur-xl"
+            className="flex h-11 flex-1 items-center gap-2 rounded-full border border-[#CBD5E1] bg-white/88 pl-4 pr-1.5 shadow-[0_8px_24px_rgba(43,54,69,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#0F141B]/78 dark:shadow-none"
           >
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Chercher en Darija ou FR..."
-              className="w-full min-w-0 bg-transparent text-xs text-white placeholder:text-white/45 focus:outline-none"
+              className="w-full min-w-0 bg-transparent text-xs text-[#2B3645] placeholder:text-[#7B8796] focus:outline-none dark:text-white dark:placeholder:text-white/45"
             />
             {query && (
               <button
@@ -149,7 +151,7 @@ export default function ExplorePage() {
                   setAiEngine(null);
                 }}
                 aria-label="Effacer"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white/50 hover:text-white"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#7B8796] hover:text-[#2B3645] dark:text-white/50 dark:hover:text-white"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -158,7 +160,7 @@ export default function ExplorePage() {
               type="submit"
               disabled={searching}
               aria-label="Recherche IA"
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-[#0D0F14] transition hover:bg-white/90 disabled:opacity-60"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#465568] px-3.5 text-xs font-semibold text-white transition hover:bg-[#374454] disabled:opacity-60 dark:bg-white dark:text-[#0F141B] dark:hover:bg-white/90"
             >
               {searching ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
@@ -168,12 +170,14 @@ export default function ExplorePage() {
               <span>IA</span>
             </button>
           </form>
+
+          <ThemeToggle />
         </div>
 
         {/* Live Realtime Ping */}
         {livePing && (
           <div className="absolute inset-x-0 bottom-14 z-[500] flex justify-center px-4">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.16] bg-[#0D0F14]/85 px-3.5 py-1.5 text-xs text-white backdrop-blur-xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#CBD5E1] bg-white/92 px-3.5 py-1.5 text-xs font-medium text-[#2B3645] shadow-lg backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#0F141B]/88 dark:text-white">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
               <span>{livePing}</span>
             </div>
@@ -182,11 +186,19 @@ export default function ExplorePage() {
       </div>
 
       {/* Main Content Container */}
-      <div className="mx-auto max-w-2xl space-y-5 px-4 pt-4">
+      <div className="mx-auto max-w-2xl space-y-4 px-4 pt-3">
+        {/* Official HomePulse Header Strip */}
+        <div className="flex items-center justify-between gap-3">
+          <HomePulseLogo variant="lockup" className="h-5 w-auto" />
+          <span className="rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#5D6A7B] dark:border-white/[0.12] dark:bg-[#171E28] dark:text-slate-300">
+            {ranked.length} {ranked.length > 1 ? "logements" : "logement"}
+          </span>
+        </div>
+
         {/* AI Match Explanation (only when active) */}
         {aiExplanation && (
-          <div className="rounded-2xl border border-white/[0.12] bg-white/[0.06] px-4 py-3 text-xs leading-relaxed text-white/85 backdrop-blur-xl">
-            <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-white/60">
+          <div className="rounded-2xl border border-[#CBD5E1] bg-white px-4 py-3 text-xs leading-relaxed text-[#2B3645] shadow-[0_8px_24px_rgba(70,85,104,0.06)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#171E28]/85 dark:text-slate-200 dark:shadow-none">
+            <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5D6A7B] dark:text-slate-400">
               {aiEngine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
               <span>{aiEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
             </div>
@@ -208,8 +220,8 @@ export default function ExplorePage() {
               }}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 filterProfile === p.id
-                  ? "bg-white font-semibold text-[#0D0F14]"
-                  : "border border-white/[0.10] bg-white/[0.05] text-white/65 hover:text-white"
+                  ? "bg-[#465568] font-semibold text-white shadow-sm dark:bg-white dark:text-[#0F141B]"
+                  : "border border-[#CBD5E1] bg-white text-[#5D6A7B] hover:border-[#465568]/45 hover:text-[#2B3645] dark:border-white/[0.12] dark:bg-[#171E28] dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               {p.label}
@@ -222,28 +234,32 @@ export default function ExplorePage() {
           {ranked.map(({ scan, evalResult }) => {
             const score = evalResult.personalMatchScore;
             const dotColor =
-              score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-amber-400" : "bg-red-400";
+              score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-[#F59E0B]" : "bg-[#EF4444]";
 
             return (
               <Link
                 key={scan.id}
                 href={`/report?id=${scan.id}`}
-                className="group flex items-center justify-between gap-4 rounded-2xl border border-white/[0.10] bg-white/[0.05] p-4 backdrop-blur-xl transition hover:border-white/20 hover:bg-white/[0.08] active:scale-[0.99]"
+                className="group flex items-center justify-between gap-4 rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-[0_6px_20px_rgba(70,85,104,0.06)] transition hover:border-[#465568]/45 active:scale-[0.99] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none dark:hover:border-white/22 dark:hover:bg-[#1C2532]"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-white">
+                  <div className="truncate text-sm font-semibold text-[#2B3645] dark:text-white">
                     {scan.neighborhood}
                   </div>
-                  <div className="mt-1 truncate text-xs text-white/55">{getKeyStrength(scan)}</div>
+                  <div className="mt-1 truncate text-xs text-[#5D6A7B] dark:text-slate-400">
+                    {getKeyStrength(scan)}
+                  </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-3">
                   <div className="flex items-center gap-1.5">
                     <span className={`h-2 w-2 rounded-full ${dotColor}`} />
-                    <span className="text-base font-bold text-white">{score}</span>
+                    <span className="text-base font-bold text-[#465568] dark:text-white">
+                      {score}
+                    </span>
                   </div>
                   <ArrowUpRight
-                    className="h-4 w-4 text-white/40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                    className="h-4 w-4 text-[#7B8796] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#465568] dark:text-white/40 dark:group-hover:text-white"
                     strokeWidth={1.75}
                   />
                 </div>
@@ -253,11 +269,11 @@ export default function ExplorePage() {
         </div>
       </div>
 
-      {/* Bottom Floating White Pill CTA */}
+      {/* Bottom Floating Primary Pill CTA */}
       <div className="fixed inset-x-0 bottom-5 z-[500] flex justify-center px-4">
         <Link
           href="/scan"
-          className="flex h-12 items-center justify-center rounded-full bg-white px-7 text-sm font-semibold text-[#0D0F14] shadow-[0_12px_40px_rgba(0,0,0,0.6)] transition hover:bg-white/90 active:scale-95"
+          className="flex h-12 items-center justify-center rounded-full bg-[#465568] px-7 text-sm font-semibold text-white shadow-[0_12px_36px_rgba(70,85,104,0.35)] transition hover:bg-[#374454] active:scale-95 dark:bg-white dark:text-[#0F141B] dark:shadow-[0_12px_40px_rgba(0,0,0,0.6)] dark:hover:bg-white/90"
         >
           Scanner un logement
         </Link>

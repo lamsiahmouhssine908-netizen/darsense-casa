@@ -9,6 +9,7 @@ import {
   ScanSensorOrb,
   StepChrome,
 } from "@/components/ScanMotion";
+import { useTheme } from "@/components/ThemeProvider";
 
 interface Props {
   result: AcousticAnalysis | null;
@@ -20,6 +21,10 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 export default function AcousticLab({ result, onComplete }: Props) {
+  const { theme } = useTheme();
+  const isDarkRef = useRef(theme === "dark");
+  isDarkRef.current = theme === "dark";
+
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState<"idle" | "ambient" | "clap">("idle");
   const [liveDb, setLiveDb] = useState(34);
@@ -165,10 +170,10 @@ export default function AcousticLab({ result, onComplete }: Props) {
         if (canvas) {
           const c = canvas.getContext("2d");
           if (c) {
-            c.fillStyle = "#0D0F14";
+            c.fillStyle = isDarkRef.current ? "#0F141B" : "#F9FAFC";
             c.fillRect(0, 0, canvas.width, canvas.height);
 
-            c.strokeStyle = "rgba(255,255,255,0.08)";
+            c.strokeStyle = isDarkRef.current ? "rgba(255,255,255,0.08)" : "#CBD5E1";
             c.lineWidth = 1;
             c.beginPath();
             c.moveTo(0, canvas.height / 2);
@@ -241,11 +246,11 @@ export default function AcousticLab({ result, onComplete }: Props) {
     <div className="flex flex-col items-center gap-5">
       {/* Live dB Hero */}
       <StepChrome delay={0.03} className="text-center">
-        <div className="text-[48px] font-bold leading-none tracking-[-0.03em] text-white">
+        <div className="text-[48px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
           {running ? liveDb : result?.ambientDb ?? "--"}{" "}
-          <span className="text-xl font-medium text-white/50">dB</span>
+          <span className="text-xl font-medium text-[#7B8796] dark:text-white/50">dB</span>
         </div>
-        <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-white/60">
+        <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#5D6A7B] dark:text-white/60">
           {phase === "ambient" && (
             <>
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
@@ -253,7 +258,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
             </>
           )}
           {phase === "clap" && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-white">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#465568] dark:text-white">
               <Hand className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>{clapDetected ? "Écho capté" : "Tapez dans vos mains"}</span>
             </span>
@@ -271,10 +276,10 @@ export default function AcousticLab({ result, onComplete }: Props) {
           className="pointer-events-none absolute -left-2 -top-2.5 z-20"
         >
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full border bg-[#141821]/95 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+            className={`flex h-7 w-7 items-center justify-center rounded-full border bg-white shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:bg-[#171E28]/95 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)] ${
               running
-                ? "border-[#10B981]/50 text-[#10B981]"
-                : "border-white/[0.16] text-white/80"
+                ? "border-[#10B981]/50 text-[#059669] dark:text-[#10B981]"
+                : "border-[#CBD5E1] text-[#465568] dark:border-white/[0.16] dark:text-white/80"
             }`}
           >
             <Mic className="h-3.5 w-3.5" strokeWidth={2} />
@@ -288,10 +293,10 @@ export default function AcousticLab({ result, onComplete }: Props) {
           className="pointer-events-none absolute -right-2 -top-2.5 z-20"
         >
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full border bg-[#141821]/95 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+            className={`flex h-7 w-7 items-center justify-center rounded-full border bg-white shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:bg-[#171E28]/95 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)] ${
               result || clapDetected
-                ? "border-[#10B981]/50 text-[#10B981]"
-                : "border-white/[0.16] text-white/75"
+                ? "border-[#10B981]/50 text-[#059669] dark:text-[#10B981]"
+                : "border-[#CBD5E1] text-[#5D6A7B] dark:border-white/[0.16] dark:text-white/75"
             }`}
           >
             {result ? (
@@ -303,14 +308,14 @@ export default function AcousticLab({ result, onComplete }: Props) {
         </OrbitPopIcon>
 
         <StepChrome delay={0.06} className="w-full">
-          <div className="w-full space-y-2.5 overflow-hidden rounded-2xl border border-white/[0.10] bg-[#0D0F14] p-3">
+          <div className="w-full space-y-2.5 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white p-3 shadow-[0_8px_24px_rgba(70,85,104,0.06)] dark:border-white/[0.10] dark:bg-[#0F141B] dark:shadow-none">
             <canvas
               ref={canvasRef}
               width={560}
               height={110}
-              className="h-28 w-full rounded-xl bg-[#0D0F14]"
+              className="h-28 w-full rounded-xl bg-[#F9FAFC] dark:bg-[#0F141B]"
             />
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E4E7EC] dark:bg-white/[0.08]">
               <div
                 className={`h-full rounded-full transition-all duration-75 ${meterColor}`}
                 style={{ width: `${running || result ? meterPercent : 0}%` }}
@@ -320,22 +325,30 @@ export default function AcousticLab({ result, onComplete }: Props) {
         </StepChrome>
       </div>
 
-      {micError && <p className="text-center text-xs text-white/60">{micError}</p>}
+      {micError && (
+        <p className="text-center text-xs text-[#5D6A7B] dark:text-white/60">{micError}</p>
+      )}
 
       {/* 3-Column Borderless Results */}
       {result && (
         <StepChrome delay={0.04} className="grid w-full grid-cols-3 pt-1 text-center">
           <div>
-            <div className="text-lg font-semibold text-white">{result.ambientDb} dB</div>
-            <div className="mt-0.5 text-[11px] text-white/45">Ambiant</div>
+            <div className="text-lg font-semibold text-[#465568] dark:text-white">
+              {result.ambientDb} dB
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Ambiant</div>
           </div>
           <div>
-            <div className="text-lg font-semibold text-white">{result.echoMs} ms</div>
-            <div className="mt-0.5 text-[11px] text-white/45">Écho</div>
+            <div className="text-lg font-semibold text-[#465568] dark:text-white">
+              {result.echoMs} ms
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Écho</div>
           </div>
           <div>
-            <div className="text-lg font-semibold text-white">{result.isolationGrade}</div>
-            <div className="mt-0.5 text-[11px] text-white/45">Isolation</div>
+            <div className="text-lg font-semibold text-[#465568] dark:text-white">
+              {result.isolationGrade}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Isolation</div>
           </div>
         </StepChrome>
       )}
@@ -367,7 +380,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
             type="button"
             onClick={startDiagnostic}
             disabled={running}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-[0.99] disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#465568] transition hover:bg-[#ECEFF3] active:scale-[0.99] disabled:opacity-50 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:backdrop-blur-xl dark:hover:bg-white/[0.14]"
           >
             {running ? (
               <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />

@@ -564,9 +564,9 @@ export default function Room360Scanner({ result, onComplete }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Branch 1: Live Camera AR 360° View — <video> strictly isolated from any blur or unmount delay */}
+      {/* Branch 1: Live Camera AR 360° View — <video> isolated & HUD locked high-contrast dark in both themes */}
       {mode === "camera" && (
-        <div className="relative overflow-hidden rounded-3xl border border-white/[0.14] bg-black">
+        <div className="relative overflow-hidden rounded-3xl border border-[#CBD5E1] bg-black dark:border-white/[0.14]">
           <video
             ref={videoRef}
             playsInline
@@ -578,14 +578,15 @@ export default function Room360Scanner({ result, onComplete }: Props) {
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ScanSensorOrb size="sm" tone="obsidian" pulse>
+                <ScanSensorOrb size="sm" tone="obsidian" forceDarkHud pulse>
                   <Camera className="h-3.5 w-3.5" strokeWidth={1.9} />
                 </ScanSensorOrb>
                 <ScanHeroPill
                   as="div"
                   variant="glass"
+                  forceDarkHud
                   impulseKey="step-4-camera"
-                  className="inline-flex h-8 bg-black/45 px-3 text-[11px] font-medium"
+                  className="inline-flex h-8 px-3 text-[11px] font-medium"
                 >
                   <RotateCw className="h-3 w-3 animate-spin" strokeWidth={1.75} />
                   <span>{trackingSource === "gyro" ? "Gyroscope 360°" : "Guidage 360°"}</span>
@@ -595,7 +596,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                 type="button"
                 onClick={cancelCameraScan}
                 aria-label="Annuler"
-                className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.16] bg-black/45 text-white backdrop-blur-xl hover:bg-black/65"
+                className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.18] bg-black/50 text-white backdrop-blur-xl hover:bg-black/70"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
@@ -608,8 +609,8 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                     cx="56"
                     cy="56"
                     r={ringRadius}
-                    fill="rgba(13,15,20,0.55)"
-                    stroke="rgba(255,255,255,0.16)"
+                    fill="rgba(15,20,27,0.58)"
+                    stroke="rgba(255,255,255,0.18)"
                     strokeWidth="5"
                   />
                   <circle
@@ -629,10 +630,10 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                   <div className="text-xl font-bold leading-none text-white">
                     {Math.round((progress / 100) * 360)}°
                   </div>
-                  <div className="mt-0.5 text-[11px] text-white/60">{progress}%</div>
+                  <div className="mt-0.5 text-[11px] text-white/65">{progress}%</div>
                 </div>
               </div>
-              <p className="rounded-full bg-black/55 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-xl">
+              <p className="rounded-full bg-black/60 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-xl">
                 Tournez lentement sur 360°
               </p>
             </div>
@@ -645,8 +646,8 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                     key={idx}
                     className={`rounded-full py-1 text-center text-[10px] font-medium transition ${
                       done
-                        ? "bg-white text-[#0D0F14]"
-                        : "border border-white/[0.14] bg-black/45 text-white/60"
+                        ? "bg-white text-[#0F141B]"
+                        : "border border-white/[0.16] bg-black/50 text-white/70"
                     }`}
                   >
                     {idx * 90}°
@@ -668,7 +669,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
               initialRotate={-18}
               className="pointer-events-none absolute -left-8 -top-1 z-20"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#141821]/95 text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#059669] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-[#10B981] dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
                 <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
               </span>
             </OrbitPopIcon>
@@ -679,7 +680,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
               initialRotate={18}
               className="pointer-events-none absolute -bottom-1 -right-8 z-20"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#141821]/95 text-white/85 shadow-[0_8px_20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#465568] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-white/85 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
                 <RotateCw className="h-3.5 w-3.5" strokeWidth={2} />
               </span>
             </OrbitPopIcon>
@@ -699,7 +700,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
 
           <div className="flex flex-col items-center">
             <StepChrome delay={0.04}>
-              <div className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white">
+              <div className="text-[36px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
                 {mode === "extracting" ? `${progress}%` : "360°"}
               </div>
             </StepChrome>
@@ -709,7 +710,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                 as="div"
                 variant="glass"
                 impulseKey={`step-4-${mode}`}
-                className="inline-flex h-9 px-4 text-xs font-medium text-white/80"
+                className="inline-flex h-9 px-4 text-xs font-medium"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
                 <span>
@@ -728,14 +729,14 @@ export default function Room360Scanner({ result, onComplete }: Props) {
       {/* Captured Keyframes Preview Strip */}
       {capturedFrames.length > 0 && mode !== "camera" && (
         <StepChrome delay={0.06} className="space-y-1.5">
-          <div className="text-center text-[11px] text-white/45">
+          <div className="text-center text-[11px] text-[#5D6A7B] dark:text-white/45">
             {capturedFrames.length} vue{capturedFrames.length > 1 ? "s" : ""} capturée{capturedFrames.length > 1 ? "s" : ""}
           </div>
           <div className="grid grid-cols-4 gap-2">
             {capturedFrames.map((f) => (
               <div
                 key={f.sector}
-                className="relative overflow-hidden rounded-xl border border-white/[0.12] bg-[#0D0F14]"
+                className="relative overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#171E28] dark:border-white/[0.12] dark:bg-[#0F141B]"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -743,7 +744,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                   alt={`Vue ${f.angleDeg}°`}
                   className="h-16 w-full object-cover"
                 />
-                <span className="absolute bottom-1 right-1 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-medium text-white/85">
+                <span className="absolute bottom-1 right-1 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-medium text-white/90">
                   {f.angleDeg}°
                 </span>
               </div>
@@ -763,9 +764,9 @@ export default function Room360Scanner({ result, onComplete }: Props) {
             </div>
 
             <StepChrome delay={0.03}>
-              <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-white">
+              <div className="text-[44px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
                 {result.wallScore}
-                <span className="text-xl font-medium text-white/45">/100</span>
+                <span className="text-xl font-medium text-[#7B8796] dark:text-white/45">/100</span>
               </div>
             </StepChrome>
 
@@ -774,7 +775,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                 as="div"
                 variant="glass"
                 impulseKey="step-4-result"
-                className="inline-flex h-9 px-4 text-[11px] font-medium text-white/85"
+                className="inline-flex h-9 px-4 text-[11px] font-medium"
               >
                 {result.engine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
                 <span>{result.engine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
@@ -785,31 +786,35 @@ export default function Room360Scanner({ result, onComplete }: Props) {
           <StepChrome delay={0.06} className="space-y-4">
             <div className="grid grid-cols-3 text-center">
               <div>
-                <div className="text-lg font-semibold text-white">{result.humidityRisk}%</div>
-                <div className="mt-0.5 text-[11px] text-white/45">Humidité</div>
+                <div className="text-lg font-semibold text-[#465568] dark:text-white">
+                  {result.humidityRisk}%
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Humidité</div>
               </div>
               <div>
-                <div className="text-lg font-semibold text-white">
+                <div className="text-lg font-semibold text-[#465568] dark:text-white">
                   {result.moldDetected ? "Oui" : "Non"}
                 </div>
-                <div className="mt-0.5 text-[11px] text-white/45">Moisissure</div>
+                <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Moisissure</div>
               </div>
               <div>
-                <div className="text-lg font-semibold text-white">
+                <div className="text-lg font-semibold text-[#465568] dark:text-white">
                   {result.cracksDetected || result.fissuresDetected ? "Oui" : "Non"}
                 </div>
-                <div className="mt-0.5 text-[11px] text-white/45">Fissures</div>
+                <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Fissures</div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.10] bg-white/[0.05] px-4 py-3 text-xs leading-relaxed text-white/80">
+            <div className="rounded-2xl border border-[#CBD5E1] bg-white px-4 py-3 text-xs leading-relaxed text-[#2B3645] shadow-sm dark:border-white/[0.10] dark:bg-white/[0.05] dark:text-white/80 dark:shadow-none">
               {result.visualSummary}
             </div>
           </StepChrome>
         </div>
       )}
 
-      {error && <p className="text-center text-xs text-white/65">{error}</p>}
+      {error && (
+        <p className="text-center text-xs text-[#5D6A7B] dark:text-white/65">{error}</p>
+      )}
 
       {/* Primary & Secondary Actions */}
       {mode !== "camera" && (
@@ -820,8 +825,8 @@ export default function Room360Scanner({ result, onComplete }: Props) {
             disabled={mode === "extracting" || mode === "analyzing"}
             className={`flex h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition active:scale-[0.99] disabled:opacity-50 ${
               result
-                ? "border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl hover:bg-white/[0.14]"
-                : "bg-white text-[#0D0F14] hover:bg-white/90"
+                ? "border border-[#CBD5E1] bg-white text-[#465568] hover:bg-[#ECEFF3] dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:backdrop-blur-xl dark:hover:bg-white/[0.14]"
+                : "bg-[#465568] text-white shadow-[0_10px_28px_rgba(70,85,104,0.24)] hover:bg-[#374454] dark:bg-white dark:text-[#0F141B] dark:shadow-none dark:hover:bg-white/90"
             }`}
           >
             {result ? (
@@ -833,7 +838,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
           </button>
 
           {!result && (
-            <label className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.08] px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]">
+            <label className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#465568] transition hover:bg-[#ECEFF3] dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:backdrop-blur-xl dark:hover:bg-white/[0.14]">
               <Video className="h-4 w-4" strokeWidth={1.75} />
               <span>Importer une vidéo 360°</span>
               <input

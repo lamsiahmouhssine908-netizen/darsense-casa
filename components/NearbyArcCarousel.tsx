@@ -274,10 +274,10 @@ export default function NearbyArcCarousel({
     >
       {/* 1. Centered Minimalist Header */}
       <div className="px-6 text-center">
-        <h2 className="text-lg font-semibold tracking-tight text-white">
+        <h2 className="text-lg font-semibold tracking-tight text-[#465568] dark:text-white">
           À proximité sur la carte
         </h2>
-        <p className="mt-1 text-xs text-white/50">
+        <p className="mt-1 text-xs text-[#5D6A7B] dark:text-slate-400">
           {items.length} {items.length > 1 ? "lieux essentiels" : "lieu essentiel"} autour de ce
           logement
         </p>
@@ -293,7 +293,7 @@ export default function NearbyArcCarousel({
               onClick={() => scrollToIndex(activeIndex - 1)}
               disabled={activeIndex === 0}
               aria-label="Lieu précédent"
-              className="absolute left-3 top-[132px] z-20 hidden h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-[#0D0F14]/75 text-white backdrop-blur-xl transition hover:bg-white/[0.16] disabled:opacity-25 sm:flex"
+              className="absolute left-3 top-[132px] z-20 hidden h-9 w-9 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-md backdrop-blur-xl transition hover:bg-white disabled:opacity-25 dark:border-white/[0.14] dark:bg-[#0F141B]/78 dark:text-white dark:shadow-none dark:hover:bg-white/[0.16] sm:flex"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -302,7 +302,7 @@ export default function NearbyArcCarousel({
               onClick={() => scrollToIndex(activeIndex + 1)}
               disabled={activeIndex === items.length - 1}
               aria-label="Lieu suivant"
-              className="absolute right-3 top-[132px] z-20 hidden h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-[#0D0F14]/75 text-white backdrop-blur-xl transition hover:bg-white/[0.16] disabled:opacity-25 sm:flex"
+              className="absolute right-3 top-[132px] z-20 hidden h-9 w-9 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-md backdrop-blur-xl transition hover:bg-white disabled:opacity-25 dark:border-white/[0.14] dark:bg-[#0F141B]/78 dark:text-white dark:shadow-none dark:hover:bg-white/[0.16] sm:flex"
             >
               <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -353,9 +353,9 @@ export default function NearbyArcCarousel({
                   aria-pressed={isCenter}
                   className={`group relative block h-[272px] w-full overflow-hidden rounded-[26px] border text-left transition-colors ${
                     isCenter
-                      ? "border-white/30 shadow-[0_22px_50px_rgba(0,0,0,0.65)]"
-                      : "border-white/[0.12] shadow-[0_14px_30px_rgba(0,0,0,0.45)]"
-                  } bg-[#13161D]`}
+                      ? "border-[#465568]/40 shadow-[0_20px_44px_rgba(43,54,69,0.28)] dark:border-white/30 dark:shadow-[0_22px_50px_rgba(0,0,0,0.65)]"
+                      : "border-[#CBD5E1] shadow-[0_12px_26px_rgba(43,54,69,0.16)] dark:border-white/[0.12] dark:shadow-[0_14px_30px_rgba(0,0,0,0.45)]"
+                  } bg-[#171E28]`}
                 >
                   {/* Satellite Mini-Map Tile or Dark Cartographic Fallback */}
                   {!tileFailed ? (
@@ -373,29 +373,29 @@ export default function NearbyArcCarousel({
                       className="h-full w-full"
                       style={{
                         backgroundImage:
-                          "radial-gradient(circle at 50% 45%, rgba(255,255,255,0.09) 0%, rgba(19,22,29,0.92) 68%), linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)",
+                          "radial-gradient(circle at 50% 45%, rgba(255,255,255,0.09) 0%, rgba(23,30,40,0.92) 68%), linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)",
                         backgroundSize: "100% 100%, 24px 24px, 24px 24px",
                       }}
                     />
                   )}
 
                   {/* Subtle Radial Vignette */}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0D0F14]/55 via-transparent to-[#0D0F14]/95" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0F141B]/55 via-transparent to-[#0F141B]/95" />
 
                   {/* Glowing Center Map Pin */}
                   <div className="pointer-events-none absolute left-1/2 top-[47%] -translate-x-1/2 -translate-y-1/2">
                     <span className="block h-7 w-7 rounded-full bg-white/15 blur-[2px]" />
-                    <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0D0F14] bg-white shadow-[0_0_16px_rgba(255,255,255,0.9)]" />
+                    <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0F141B] bg-white shadow-[0_0_16px_rgba(255,255,255,0.9)]" />
                   </div>
 
                   {/* Top Pills: Category + Distance */}
                   <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.16] bg-[#0D0F14]/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xl">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.16] bg-[#0F141B]/72 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xl">
                       <CategoryIcon type={item.type} className={`h-3 w-3 ${meta.accent}`} />
                       <span>{meta.label}</span>
                     </span>
 
-                    <span className="rounded-full border border-white/[0.14] bg-[#0D0F14]/70 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/90 backdrop-blur-xl">
+                    <span className="rounded-full border border-white/[0.14] bg-[#0F141B]/72 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/90 backdrop-blur-xl">
                       {formatDistanceFr(item.distanceM)}
                     </span>
                   </div>
@@ -422,7 +422,9 @@ export default function NearbyArcCarousel({
                 onClick={() => scrollToIndex(idx)}
                 aria-label={`Afficher ${item.name}`}
                 className={`h-1.5 rounded-full transition-all ${
-                  idx === activeIndex ? "w-5 bg-white" : "w-1.5 bg-white/25 hover:bg-white/45"
+                  idx === activeIndex
+                    ? "w-5 bg-[#465568] dark:bg-white"
+                    : "w-1.5 bg-[#CBD5E1] hover:bg-[#9DA4AE] dark:bg-white/25 dark:hover:bg-white/45"
                 }`}
               />
             ))}
@@ -433,24 +435,26 @@ export default function NearbyArcCarousel({
       {/* 3. Synced Active Description & Google Maps CTA */}
       <div
         key={`${activeItem.name}-${activeIndex}`}
-        className="mx-5 mt-4 rounded-2xl border border-white/[0.10] bg-white/[0.06] p-4 text-center backdrop-blur-xl transition-opacity duration-300"
+        className="mx-5 mt-4 rounded-2xl border border-[#CBD5E1] bg-white p-4 text-center shadow-[0_8px_24px_rgba(70,85,104,0.06)] backdrop-blur-xl transition-opacity duration-300 dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none"
       >
-        <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-white">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-white/65" strokeWidth={1.75} />
+        <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-[#465568] dark:text-white">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#5D6A7B] dark:text-slate-400" strokeWidth={1.75} />
           <span className="truncate">{activeItem.name}</span>
         </div>
 
-        <div className="mt-1 text-xs font-medium text-white/55">
+        <div className="mt-1 text-xs font-medium text-[#5D6A7B] dark:text-slate-400">
           {activeMeta.label} • {activeWalkMin} min à pied ({activeDistLabel})
         </div>
 
-        <p className="mt-2.5 text-xs leading-relaxed text-white/75">{activeMeta.description}</p>
+        <p className="mt-2.5 text-xs leading-relaxed text-[#465568]/85 dark:text-slate-300">
+          {activeMeta.description}
+        </p>
 
         <a
           href={mapsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-5 text-xs font-semibold text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+          className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#465568] px-5 text-xs font-semibold text-white transition hover:bg-[#374454] active:scale-[0.99] dark:bg-white dark:text-[#0F141B] dark:hover:bg-white/90"
         >
           <span>Ouvrir dans Google Maps</span>
           <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} />

@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { HEALTH_PROFILES, HealthProfileId } from "@/lib/types";
 import { getSavedProfile, saveProfile, saveScanAsync } from "@/lib/storage";
+import HomePulseLogo from "@/components/HomePulseLogo";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function HomePage() {
   const router = useRouter();
@@ -206,7 +208,7 @@ export default function HomePage() {
   const hasCustomProfile = selected !== "standard" || customNote.trim().length > 0;
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#0D0F14] sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
       {/* Desktop ambient blurred backdrop */}
       <div className="pointer-events-none fixed inset-0 hidden sm:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -214,13 +216,13 @@ export default function HomePage() {
           src="/hero-casa.jpg"
           alt=""
           aria-hidden="true"
-          className="h-full w-full scale-110 object-cover opacity-25 blur-3xl"
+          className="h-full w-full scale-110 object-cover opacity-15 blur-3xl dark:opacity-25"
         />
-        <div className="absolute inset-0 bg-[#0D0F14]/80" />
+        <div className="absolute inset-0 bg-[#F4F4F4]/85 dark:bg-[#0F141B]/82" />
       </div>
 
       {/* Main Mobile-First Vertical Canvas (Edge-to-edge on mobile, sleek showcase on desktop) */}
-      <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0D0F14] sm:min-h-[820px] sm:max-w-[420px] sm:rounded-[38px] sm:border sm:border-white/[0.12] sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
+      <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-[#F4F4F4] dark:bg-[#0F141B] sm:min-h-[820px] sm:max-w-[420px] sm:rounded-[38px] sm:border sm:border-[#CBD5E1] sm:shadow-[0_28px_80px_rgba(43,54,69,0.16)] dark:sm:border-white/[0.12] dark:sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
         {/* 1. Full-bleed Hero Photograph (Upper ~58%) */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -233,55 +235,61 @@ export default function HomePage() {
           />
           {/* Progressive optical blur over lower hero portion */}
           <div className="hero-progressive-blur absolute inset-x-0 bottom-0 h-[220px]" />
-          {/* Seamless dark obsidian vertical scrim */}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-[#0D0F14]/25 via-[54%] to-[#0D0F14]" />
+          {/* Theme-aware seamless vertical scrim */}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0F141B]/18 via-[#F4F4F4]/45 via-[54%] to-[#F4F4F4] dark:from-black/20 dark:via-[#0F141B]/35 dark:via-[54%] dark:to-[#0F141B]" />
         </div>
 
-        {/* 2. Top Floating Bar (2 circular frosted-glass icon buttons only) */}
+        {/* 2. Top Floating Bar (Map + Theme Toggle + Quick Demo) */}
         <header className="relative z-20 flex items-center justify-between px-5 pt-5">
           <Link
             href="/explore"
             aria-label="Explorer la carte Casablanca"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.16] bg-black/35 text-white backdrop-blur-xl transition hover:bg-black/50 active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0F141B]/45 text-white backdrop-blur-xl transition hover:bg-[#0F141B]/65 active:scale-95"
           >
             <Map className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </Link>
 
-          <button
-            type="button"
-            onClick={runQuickDemo}
-            disabled={runningDemo}
-            aria-label="Lancer la démo rapide"
-            title="Démo Rapide"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.16] bg-black/35 text-white backdrop-blur-xl transition hover:bg-black/50 active:scale-95 disabled:opacity-60"
-          >
-            {runningDemo ? (
-              <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
-            ) : (
-              <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} />
-            )}
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeToggle tone="overlay" />
+            <button
+              type="button"
+              onClick={runQuickDemo}
+              disabled={runningDemo}
+              aria-label="Lancer la démo rapide"
+              title="Démo Rapide"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0F141B]/45 text-white backdrop-blur-xl transition hover:bg-[#0F141B]/65 active:scale-95 disabled:opacity-60"
+            >
+              {runningDemo ? (
+                <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
+              ) : (
+                <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              )}
+            </button>
+          </div>
         </header>
 
         {/* Main Content Stack over the blur transition */}
-        <div className="relative z-10 flex flex-col gap-4 px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-[185px] sm:pb-8">
-          {/* 3. Centered Title Block */}
-          <div className="text-center">
-            <h1 className="text-[36px] font-bold leading-none tracking-[-0.03em] text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)]">
-              DarSense
-            </h1>
-            <p className="mt-2 inline-flex items-center justify-center gap-2 text-sm font-normal text-white/70">
+        <div className="relative z-10 flex flex-col gap-4 px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-[182px] sm:pb-8">
+          {/* 3. Centered Official HomePulse Brand Lockup */}
+          <div className="flex flex-col items-center text-center">
+            <h1 className="sr-only">HomePulse</h1>
+            <HomePulseLogo
+              variant="lockup"
+              priority
+              className="h-9 w-auto drop-shadow-[0_2px_14px_rgba(244,244,244,0.85)] dark:drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)]"
+            />
+            <p className="mt-2.5 inline-flex items-center justify-center gap-2 text-sm font-medium text-[#465568] dark:text-white/75">
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
               <span>Casablanca • Habitat Sain</span>
             </p>
           </div>
 
-          {/* 4. Primary Action Row (White Pill CTA + Circular Frosted Voice/Profile Trigger) */}
+          {/* 4. Primary Action Row (HomePulse Slate Pill CTA + Circular Voice/Profile Trigger) */}
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={handleStartScan}
-              className="flex h-[52px] flex-1 items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold tracking-[-0.01em] text-[#0D0F14] transition hover:bg-white/90 active:scale-[0.99]"
+              className="flex h-[52px] flex-1 items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold tracking-[-0.01em] text-white shadow-[0_12px_30px_rgba(70,85,104,0.28)] transition hover:bg-[#374454] active:scale-[0.99] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)] dark:hover:bg-white/90"
             >
               Scanner un logement
             </button>
@@ -290,34 +298,40 @@ export default function HomePage() {
               type="button"
               onClick={() => setProfileSheetOpen(true)}
               aria-label="Profil santé vocal Gemini"
-              className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-white backdrop-blur-xl transition hover:bg-white/[0.14] active:scale-95"
+              className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_6px_20px_rgba(70,85,104,0.1)] backdrop-blur-xl transition hover:bg-white active:scale-95 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
             >
               <Mic className="h-[19px] w-[19px]" strokeWidth={1.75} />
               {hasCustomProfile && (
-                <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#10B981] ring-2 ring-[#0D0F14]" />
+                <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#10B981] ring-2 ring-white dark:ring-[#0F141B]" />
               )}
             </button>
           </div>
 
-          {/* 5. 3-Column Minimal Metric Row (No boxes, no borders, no icons) */}
+          {/* 5. 3-Column Minimal Metric Row */}
           <div className="grid grid-cols-3 pt-1 text-center">
             <div>
-              <div className="text-[22px] font-semibold leading-tight tracking-tight text-white">4</div>
-              <div className="mt-0.5 text-xs text-white/50">Capteurs</div>
+              <div className="text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
+                4
+              </div>
+              <div className="mt-0.5 text-xs text-[#5D6A7B] dark:text-white/50">Capteurs</div>
             </div>
             <div>
-              <div className="text-[22px] font-semibold leading-tight tracking-tight text-white">360°</div>
-              <div className="mt-0.5 text-xs text-white/50">Scan IA</div>
+              <div className="text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
+                360°
+              </div>
+              <div className="mt-0.5 text-xs text-[#5D6A7B] dark:text-white/50">Scan IA</div>
             </div>
             <div>
-              <div className="text-[22px] font-semibold leading-tight tracking-tight text-white">OMS</div>
-              <div className="mt-0.5 text-xs text-white/50">Normes</div>
+              <div className="text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
+                OMS
+              </div>
+              <div className="mt-0.5 text-xs text-[#5D6A7B] dark:text-white/50">Normes</div>
             </div>
           </div>
 
-          {/* 6. Single Minimal Glass Bio Card */}
-          <div className="rounded-2xl border border-white/[0.10] bg-white/[0.06] px-4 py-3.5 backdrop-blur-xl">
-            <p className="text-[13px] leading-relaxed text-white/80">
+          {/* 6. Single Minimal Bio Card */}
+          <div className="rounded-2xl border border-[#CBD5E1] bg-white/90 px-4 py-3.5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#171E28]/85 dark:shadow-none">
+            <p className="text-[13px] leading-relaxed text-[#465568] dark:text-slate-200">
               Analysez l&apos;ensoleillement, le bruit, l&apos;humidité 360° et le réseau avant de louer à Casablanca.
             </p>
           </div>
@@ -326,18 +340,22 @@ export default function HomePage() {
           <div className="grid grid-cols-2 gap-3">
             <Link
               href="/explore"
-              className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.10] bg-gradient-to-br from-[#19202C] via-[#13161D] to-[#0D0F14] p-3.5 transition hover:border-white/20 active:scale-[0.98]"
+              className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white p-3.5 shadow-[0_8px_24px_rgba(70,85,104,0.07)] transition hover:border-[#465568]/45 active:scale-[0.98] dark:border-white/[0.12] dark:bg-gradient-to-br dark:from-[#1D2634] dark:via-[#171E28] dark:to-[#111720] dark:shadow-none dark:hover:border-white/25"
             >
-              <div className="flex items-center justify-between text-white/75">
+              <div className="flex items-center justify-between text-[#465568] dark:text-slate-300">
                 <Map className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 <ArrowUpRight
-                  className="h-4 w-4 text-white/40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                  className="h-4 w-4 text-[#7B8796] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#465568] dark:text-white/40 dark:group-hover:text-white"
                   strokeWidth={1.75}
                 />
               </div>
               <div>
-                <div className="text-sm font-semibold text-white">Explorer Casa</div>
-                <div className="mt-0.5 text-[11px] text-white/50">Carte certifiée</div>
+                <div className="text-sm font-semibold text-[#465568] dark:text-white">
+                  Explorer Casa
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-slate-400">
+                  Carte certifiée
+                </div>
               </div>
             </Link>
 
@@ -345,16 +363,16 @@ export default function HomePage() {
               type="button"
               onClick={runQuickDemo}
               disabled={runningDemo}
-              className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.10] bg-gradient-to-br from-[#1C1E26] via-[#13161D] to-[#0D0F14] p-3.5 text-left transition hover:border-white/20 active:scale-[0.98] disabled:opacity-60"
+              className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-[#465568]/20 bg-[#465568] p-3.5 text-left text-white shadow-[0_10px_28px_rgba(70,85,104,0.22)] transition hover:bg-[#374454] active:scale-[0.98] disabled:opacity-60 dark:border-white/[0.12] dark:bg-gradient-to-br dark:from-[#263244] dark:via-[#1B2431] dark:to-[#121821] dark:shadow-none dark:hover:border-white/25"
             >
-              <div className="flex items-center justify-between text-white/75">
+              <div className="flex items-center justify-between text-white/85">
                 {runningDemo ? (
                   <Loader2 className="h-[18px] w-[18px] animate-spin" strokeWidth={1.75} />
                 ) : (
                   <Zap className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 )}
                 <ArrowUpRight
-                  className="h-4 w-4 text-white/40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                  className="h-4 w-4 text-white/60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
                   strokeWidth={1.75}
                 />
               </div>
@@ -362,7 +380,9 @@ export default function HomePage() {
                 <div className="text-sm font-semibold text-white">
                   {runningDemo ? "Chargement..." : "Démo Rapide"}
                 </div>
-                <div className="mt-0.5 text-[11px] text-white/50">Bourgogne live</div>
+                <div className="mt-0.5 text-[11px] text-white/75 dark:text-slate-400">
+                  Bourgogne live
+                </div>
               </div>
             </button>
           </div>
@@ -371,15 +391,17 @@ export default function HomePage() {
 
       {/* Bottom-Sheet Modal: Gemini Voice / Text Health Profile */}
       {profileSheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="w-full max-w-[420px] rounded-t-3xl border border-white/[0.12] bg-[#13161D] p-5 pb-7 shadow-2xl sm:rounded-3xl">
-            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F141B]/55 backdrop-blur-sm dark:bg-black/70 sm:items-center sm:p-4">
+          <div className="w-full max-w-[420px] rounded-t-3xl border border-[#CBD5E1] bg-white p-5 pb-7 shadow-2xl dark:border-white/[0.14] dark:bg-[#171E28] sm:rounded-3xl">
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#CBD5E1] dark:bg-white/15 sm:hidden" />
 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-white">Profil Santé IA</h2>
+                <h2 className="text-base font-semibold text-[#465568] dark:text-white">
+                  Profil Santé IA
+                </h2>
                 {voiceEngine && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] px-2.5 py-0.5 text-[10px] text-white/75">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-0.5 text-[10px] font-medium text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-white/75">
                     {voiceEngine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
                     <span>{voiceEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
                   </span>
@@ -389,7 +411,7 @@ export default function HomePage() {
                 type="button"
                 onClick={() => setProfileSheetOpen(false)}
                 aria-label="Fermer"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/70 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F4F4] text-[#465568] hover:bg-[#E4E7EC] dark:bg-white/[0.08] dark:text-white/70 dark:hover:text-white"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
@@ -404,7 +426,7 @@ export default function HomePage() {
                   className={`flex shrink-0 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${
                     recording
                       ? "animate-pulse bg-red-500 text-white"
-                      : "bg-white text-[#0D0F14] hover:bg-white/90"
+                      : "bg-[#465568] text-white hover:bg-[#374454] dark:bg-white dark:text-[#0F141B] dark:hover:bg-white/90"
                   }`}
                 >
                   {parsingAudio ? (
@@ -428,7 +450,7 @@ export default function HomePage() {
                     }
                   }}
                   placeholder="Ex: عندي الضيقة أو الروماتيزم..."
-                  className="w-full min-w-0 rounded-full border border-white/[0.12] bg-[#0D0F14] px-4 py-2.5 text-xs text-white placeholder:text-white/35 focus:border-white/30 focus:outline-none"
+                  className="w-full min-w-0 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-4 py-2.5 text-xs text-[#2B3645] placeholder:text-[#7B8796] focus:border-[#465568] focus:outline-none dark:border-white/[0.14] dark:bg-[#0F141B] dark:text-white dark:placeholder:text-white/35 dark:focus:border-white/30"
                 />
               </div>
 
@@ -437,7 +459,7 @@ export default function HomePage() {
                   {aiTags.map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-full border border-white/[0.10] bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-white/75"
+                      className="rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-0.5 text-[11px] text-[#465568] dark:border-white/[0.10] dark:bg-white/[0.06] dark:text-white/75"
                     >
                       #{tag}
                     </span>
@@ -455,13 +477,17 @@ export default function HomePage() {
                       onClick={() => setSelected(p.id)}
                       className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition ${
                         active
-                          ? "border-white/30 bg-white/[0.12] text-white"
-                          : "border-white/[0.08] bg-white/[0.04] text-white/65 hover:border-white/15"
+                          ? "border-[#465568] bg-[#465568]/10 text-[#465568] dark:border-white/30 dark:bg-white/[0.12] dark:text-white"
+                          : "border-[#E4E7EC] bg-[#F9FAFC] text-[#5D6A7B] hover:border-[#CBD5E1] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white/65 dark:hover:border-white/15"
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-white">{p.label}</div>
-                        <div className="mt-0.5 truncate text-[10px] text-white/45">{p.darija}</div>
+                        <div className="truncate text-xs font-semibold text-[#2B3645] dark:text-white">
+                          {p.label}
+                        </div>
+                        <div className="mt-0.5 truncate text-[10px] text-[#5D6A7B] dark:text-white/45">
+                          {p.darija}
+                        </div>
                       </div>
                       {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#10B981]" strokeWidth={2} />}
                     </button>
@@ -472,7 +498,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleSaveSheet}
-                className="mt-2 flex h-12 w-full items-center justify-center rounded-full bg-white text-sm font-semibold text-[#0D0F14] transition hover:bg-white/90"
+                className="mt-2 flex h-12 w-full items-center justify-center rounded-full bg-[#465568] text-sm font-semibold text-white transition hover:bg-[#374454] dark:bg-white dark:text-[#0F141B] dark:hover:bg-white/90"
               >
                 Appliquer le profil
               </button>

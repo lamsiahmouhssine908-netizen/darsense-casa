@@ -30,6 +30,8 @@ import {
   Sun,
   Wifi,
 } from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
+import HomePulseLogo from "@/components/HomePulseLogo";
 
 export type ScanStepNum = 1 | 2 | 3 | 4 | 5;
 
@@ -162,7 +164,6 @@ export function useScanCameraController(initialStep: ScanStepNum = 1) {
         return;
       }
 
-      // Key match-cut zoom-through beats: entering live sensors (1->2), entering 360° camera (3->4), capture->analysis (4->5)
       const resolvedKind: StepTransitionKind =
         kind ??
         ((current === 1 && target === 2) ||
@@ -245,14 +246,13 @@ export function ScanMotionProvider({
 
   return (
     <ScanMotionContext.Provider value={value}>
-      <LayoutGroup id="darsense-scan-rig">{children}</LayoutGroup>
+      <LayoutGroup id="homepulse-scan-rig">{children}</LayoutGroup>
     </ScanMotionContext.Provider>
   );
 }
 
 /**
  * 1. Virtual Camera Rig (`ScanCameraStage` — Dolly, Zoom-Through, Tracking & Subtle Roll)
- * GPU-composited perspective stage that drives Dolly-In, Match-Cut Zoom-Through, and Dolly-Out reveal.
  */
 export function ScanCameraStage({
   children,
@@ -269,7 +269,6 @@ export function ScanCameraStage({
 
   directionRef.current = direction;
 
-  // Trigger Push-In / Zoom-Through / Cascade-Exit camera moves
   useEffect(() => {
     const prevPhase = prevPhaseRef.current;
     prevPhaseRef.current = phase;
@@ -339,7 +338,6 @@ export function ScanCameraStage({
     }
   }, [phase, focalOffset.x, focalOffset.y, reducedMotion, controls]);
 
-  // Execute frame-accurate Dolly-Out reveal strictly when transitionSeq increments (step swap)
   useLayoutEffect(() => {
     if (!mountedRef.current) {
       mountedRef.current = true;
@@ -386,7 +384,6 @@ export function ScanCameraStage({
       )
       .then(() => {
         if (!cancelled) {
-          // Clear CSS filter completely at rest so live <video> and retina text stay 100% sharp on Mobile Safari
           controls.set({ filter: "none" });
         }
       });
@@ -459,12 +456,12 @@ export function StepChrome({
 
 /**
  * 2A. Anchor A (`layoutId="scan-hero-pill"`):
- * Physically morphs between Step N's primary CTA / control shell and Step N+1's active bar,
- * firing a crisp white/emerald highlight flash sweep + dynamic tilt impulse (`8deg -> -3deg -> 0deg`).
+ * Physically morphs between Step N's primary CTA / control shell and Step N+1's active bar.
  */
 interface ScanHeroPillProps {
   as?: "button" | "div";
   variant?: "solid" | "glass";
+  forceDarkHud?: boolean;
   impulseKey: string | number;
   className?: string;
   innerClassName?: string;
@@ -478,6 +475,7 @@ interface ScanHeroPillProps {
 export function ScanHeroPill({
   as = "button",
   variant = "solid",
+  forceDarkHud = false,
   impulseKey,
   className = "",
   innerClassName = "justify-center gap-2",
@@ -491,10 +489,11 @@ export function ScanHeroPill({
   const shouldArriveImpulse = !reducedMotion && transitionSeq > 0;
   const shouldExitImpulse = !reducedMotion && isExitingStep;
 
-  const baseTone =
-    variant === "solid"
-      ? "bg-white text-[#0D0F14] shadow-[0_14px_40px_rgba(0,0,0,0.45)] hover:bg-white/95"
-      : "border border-white/[0.16] bg-white/[0.08] text-white backdrop-blur-xl shadow-[0_12px_34px_rgba(0,0,0,0.45)]";
+  const baseTone = forceDarkHud
+    ? "border border-white/20 bg-[#0F141B]/65 text-white backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
+    : variant === "solid"
+    ? "bg-[#465568] text-white shadow-[0_14px_34px_rgba(70,85,104,0.28)] hover:bg-[#374454] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] dark:hover:bg-white/95"
+    : "border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_8px_24px_rgba(70,85,104,0.08)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-white/[0.08] dark:text-white dark:shadow-[0_12px_34px_rgba(0,0,0,0.45)]";
 
   const flashOverlay = !reducedMotion ? (
     <motion.span
@@ -520,8 +519,8 @@ export function ScanHeroPill({
       style={{
         background:
           variant === "solid"
-            ? "linear-gradient(105deg, transparent 15%, rgba(16,185,129,0.55) 45%, rgba(255,255,255,0.95) 56%, transparent 82%)"
-            : "linear-gradient(105deg, transparent 15%, rgba(16,185,129,0.5) 46%, rgba(255,255,255,0.85) 55%, transparent 82%)",
+            ? "linear-gradient(105deg, transparent 15%, rgba(16,185,129,0.5) 45%, rgba(255,255,255,0.9) 56%, transparent 82%)"
+            : "linear-gradient(105deg, transparent 15%, rgba(16,185,129,0.42) 46%, rgba(255,255,255,0.8) 55%, transparent 82%)",
       }}
     />
   ) : null;
@@ -585,18 +584,19 @@ export function ScanHeroPill({
 
 /**
  * 2B. Anchor B (`layoutId="scan-sensor-orb"`):
- * Circular status/sensor icon orb that detaches from inside the hero action pill,
- * lifts with subtle motion blur + ghost echo ring, scales up, and docks as the next step's hero badge/sensor ring.
+ * Circular status/sensor icon orb that detaches from inside the hero pill, lifts, and docks on Step N+1.
  */
 export function ScanSensorOrb({
   size = "lg",
   tone = "glass",
+  forceDarkHud = false,
   pulse = false,
   className = "",
   children,
 }: {
   size?: "sm" | "md" | "lg" | "xl";
   tone?: "obsidian" | "glass" | "emerald";
+  forceDarkHud?: boolean;
   pulse?: boolean;
   className?: string;
   children: React.ReactNode;
@@ -613,12 +613,13 @@ export function ScanSensorOrb({
       ? "h-20 w-20"
       : "h-16 w-16";
 
-  const toneClass =
-    tone === "obsidian"
-      ? "bg-[#0D0F14] text-[#10B981] border border-[#10B981]/35 shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
-      : tone === "emerald"
-      ? "bg-[#10B981]/18 text-[#10B981] border border-[#10B981]/45 shadow-[0_0_28px_rgba(16,185,129,0.28)] backdrop-blur-xl"
-      : "border border-white/[0.16] bg-white/[0.08] text-white backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.45)]";
+  const toneClass = forceDarkHud
+    ? "bg-[#0F141B]/80 text-[#10B981] border border-white/20 shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
+    : tone === "obsidian"
+    ? "bg-white text-[#465568] border border-white/40 shadow-[0_4px_14px_rgba(0,0,0,0.2)] dark:bg-[#0F141B] dark:text-[#10B981] dark:border-[#10B981]/35 dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
+    : tone === "emerald"
+    ? "bg-[#10B981]/14 text-[#059669] border border-[#10B981]/40 shadow-[0_0_24px_rgba(16,185,129,0.2)] backdrop-blur-xl dark:bg-[#10B981]/18 dark:text-[#10B981] dark:border-[#10B981]/45 dark:shadow-[0_0_28px_rgba(16,185,129,0.28)]"
+    : "border border-[#CBD5E1] bg-white text-[#465568] shadow-[0_10px_28px_rgba(70,85,104,0.12)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-white/[0.08] dark:text-white dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)]";
 
   return (
     <motion.div
@@ -639,7 +640,6 @@ export function ScanSensorOrb({
       style={{ borderRadius: 9999 }}
       className={`relative flex shrink-0 items-center justify-center transform-gpu will-change-transform ${sizeClass} ${toneClass} ${className}`}
     >
-      {/* Concentric ghost echo halo when docking on a new step */}
       {shouldLift && !isExitingStep && (
         <motion.span
           key={`orb-echo-${step}-${transitionSeq}`}
@@ -651,7 +651,6 @@ export function ScanSensorOrb({
         />
       )}
 
-      {/* Subtle continuous sonar pulse when actively scanning */}
       {pulse && !reducedMotion && (
         <motion.span
           aria-hidden="true"
@@ -661,7 +660,6 @@ export function ScanSensorOrb({
         />
       )}
 
-      {/* Detach/dock motion-blur & elastic settle on the inner icon */}
       <motion.span
         key={`orb-icon-${step}-${transitionSeq}`}
         initial={shouldLift ? { scale: 0.72, filter: "blur(4px)", opacity: 0.65 } : false}
@@ -694,12 +692,12 @@ export function ScanProgressBadge({
       layout
       transition={reducedMotion ? { duration: 0.14 } : PROGRESS_SPRING}
       style={{ borderRadius: 9999 }}
-      className="inline-flex whitespace-nowrap items-center gap-1.5 border border-white/[0.18] bg-white px-2.5 py-0.5 text-[10px] font-bold tracking-tight text-[#0D0F14] shadow-[0_6px_18px_rgba(0,0,0,0.5)] transform-gpu"
+      className="inline-flex whitespace-nowrap items-center gap-1.5 border border-[#465568] bg-[#465568] px-2.5 py-0.5 text-[10px] font-bold tracking-tight text-white shadow-[0_6px_16px_rgba(70,85,104,0.28)] dark:border-white/[0.18] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_6px_18px_rgba(0,0,0,0.5)] transform-gpu"
     >
       <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
       <span>{step}/5</span>
       {metricChip && (
-        <span className="border-l border-[#0D0F14]/15 pl-1.5 font-semibold text-[#0D0F14]/75">
+        <span className="border-l border-white/25 pl-1.5 font-semibold text-white/85 dark:border-[#0F141B]/15 dark:text-[#0F141B]/75">
           {metricChip}
         </span>
       )}
@@ -708,9 +706,7 @@ export function ScanProgressBadge({
 }
 
 /**
- * 3. Snappy Satellite Icon In & Out (`OrbitPopIcon`):
- * Elastic overshoot pop-in (`scale: 0 -> ~1.16 -> 1`, `rotate: -18deg -> ~+3.5deg -> 0deg`)
- * staggered 55–85ms after the hero morph settles, and rapid inward snap-out (`0.15s`) as the camera pushes.
+ * 3. Snappy Satellite Icon In & Out (`OrbitPopIcon`)
  */
 export function OrbitPopIcon({
   children,
@@ -789,7 +785,7 @@ export function OrbitPopIcon({
 /**
  * 4A. Per-Letter Kinetic Title (`KineticStepTitle`):
  * Character-by-character elastic bounce (`y: 12 -> 0`, `scale: 0.7 -> 1`, `staggerChildren: 0.022`)
- * with an emerald `#10B981` → crisp `#FFFFFF` accent color flash wave and zero layout shift.
+ * with theme-aware emerald `#10B981` → HomePulse slate `#465568` (light) / `#FFFFFF` (dark) flash wave.
  */
 export function KineticStepTitle({
   text,
@@ -801,15 +797,17 @@ export function KineticStepTitle({
   delay?: number;
 }) {
   const reducedMotion = Boolean(useReducedMotion());
+  const { theme } = useTheme();
+  const settleColor = theme === "dark" ? "#FFFFFF" : "#465568";
   const chars = useMemo(() => Array.from(text), [text]);
 
   if (reducedMotion) {
-    return <span className={`text-white ${className}`}>{text}</span>;
+    return <span className={`text-[#465568] dark:text-white ${className}`}>{text}</span>;
   }
 
   return (
     <motion.span
-      key={text}
+      key={`${text}-${theme}`}
       aria-label={text}
       initial="hidden"
       animate="visible"
@@ -839,7 +837,7 @@ export function KineticStepTitle({
               y: 0,
               scale: 1,
               opacity: 1,
-              color: ["#10B981", "#34D399", "#FFFFFF"],
+              color: ["#10B981", "#34D399", settleColor],
               transition: {
                 y: { type: "spring", stiffness: 460, damping: 22 },
                 scale: { type: "spring", stiffness: 460, damping: 22 },
@@ -873,10 +871,7 @@ const STEP_ORBIT_PAIR: Record<
 };
 
 /**
- * 4B. Tactile Stacked Step Pills (`StackedStepPills` — `Write` → `Create` → `Solve` rhythm):
- * Active step pill lands on top of previous completed pills which recess with physical depth
- * (`translateY(7px * depth)`, `scale(1 - 0.05 * depth)`, alternating `-1.6deg / +1.6deg` tilt),
- * paired with 2 opposing-diagonal satellite micro-icons popping in around the active pill.
+ * 4B. Tactile Stacked Step Pills (`StackedStepPills`)
  */
 export function StackedStepPills({
   completedSteps,
@@ -887,7 +882,6 @@ export function StackedStepPills({
 }) {
   const { step, direction, reducedMotion } = useScanMotion();
 
-  // Build visible stack: active step at depth 0, up to 3 preceding steps layered physically underneath
   const stackOrder = useMemo(() => {
     const items: { num: ScanStepNum; depth: number }[] = [];
     for (let s = 1 as number; s <= step; s++) {
@@ -896,7 +890,6 @@ export function StackedStepPills({
         items.push({ num: s as ScanStepNum, depth });
       }
     }
-    // Render deepest first so active pill sits naturally on top
     return items.sort((a, b) => b.depth - a.depth);
   }, [step]);
 
@@ -920,7 +913,7 @@ export function StackedStepPills({
           initialRotate={-20}
           exitRotate={16}
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#161A23]/95 text-[#10B981] shadow-[0_8px_20px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#059669] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-[#10B981] dark:shadow-[0_8px_20px_rgba(0,0,0,0.6)]">
             <LeftIcon className="h-3.5 w-3.5" strokeWidth={1.9} />
           </span>
         </OrbitPopIcon>
@@ -939,7 +932,7 @@ export function StackedStepPills({
           initialRotate={20}
           exitRotate={-16}
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.16] bg-[#161A23]/95 text-white/90 shadow-[0_8px_20px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#465568] shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-white/90 dark:shadow-[0_8px_20px_rgba(0,0,0,0.6)]">
             <RightIcon className="h-3.5 w-3.5" strokeWidth={1.9} />
           </span>
         </OrbitPopIcon>
@@ -952,7 +945,7 @@ export function StackedStepPills({
         const targetY = depth * 7;
         const targetScale = 1 - depth * 0.05;
         const targetRotate = depth === 0 ? 0 : depth % 2 === 1 ? -1.6 : 1.6;
-        const targetOpacity = isTop ? 1 : Math.max(0.32, 1 - depth * 0.24);
+        const targetOpacity = isTop ? 1 : Math.max(0.45, 1 - depth * 0.22);
 
         return (
           <motion.button
@@ -981,8 +974,8 @@ export function StackedStepPills({
             style={{ zIndex: 30 - depth }}
             className={`absolute top-1 flex h-10 min-w-[196px] items-center justify-center gap-2 rounded-full border px-5 text-[13px] font-semibold tracking-tight transform-gpu will-change-transform ${
               isTop
-                ? "cursor-default border-white/[0.18] bg-[#171B24]/95 text-white shadow-[0_14px_34px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl"
-                : "cursor-pointer border-white/[0.10] bg-[#12151D]/90 text-white/45 shadow-[0_8px_20px_rgba(0,0,0,0.5)] hover:border-white/20"
+                ? "cursor-default border-[#CBD5E1] bg-white text-[#465568] shadow-[0_12px_28px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.18] dark:bg-[#171E28]/95 dark:text-white dark:shadow-[0_14px_34px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                : "cursor-pointer border-[#E4E7EC] bg-[#F9FAFC] text-[#7B8796] shadow-[0_6px_16px_rgba(70,85,104,0.08)] hover:border-[#CBD5E1] dark:border-white/[0.10] dark:bg-[#121822]/90 dark:text-white/45 dark:shadow-[0_8px_20px_rgba(0,0,0,0.5)] dark:hover:border-white/20"
             }`}
           >
             {isTop ? (
@@ -990,7 +983,7 @@ export function StackedStepPills({
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981] shadow-[0_0_10px_#10B981]" />
                 <KineticStepTitle text={SCAN_STEP_LABELS[num]} />
                 {isDone && (
-                  <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981]/20 text-[#10B981]">
+                  <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981]/18 text-[#059669] dark:text-[#10B981]">
                     <Check className="h-2.5 w-2.5" strokeWidth={2.6} />
                   </span>
                 )}
@@ -1006,9 +999,7 @@ export function StackedStepPills({
 }
 
 /**
- * 5. Gravity Unstack Cascade Exit into `/report` (`CascadeExit`):
- * Unstacks all 5 tactile step pills downward under gravity (`y: 0 -> 90 * (index + 1)`,
- * staggered `0.045s`, slight tilt, `blur(4px)`), then locks in the crisp DarSense emblem before routing.
+ * 5. Gravity Unstack Cascade Exit into `/report` (`CascadeExit`) with official HomePulse emblem lockup.
  */
 export function CascadeExit({ active }: { active: boolean }) {
   const reducedMotion = Boolean(useReducedMotion());
@@ -1022,7 +1013,7 @@ export function CascadeExit({ active }: { active: boolean }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.16, ease: WHIP_EASE }}
-      className="fixed inset-0 z-[80] flex flex-col items-center justify-center overflow-hidden bg-[#0D0F14]/96 px-6 backdrop-blur-2xl sm:absolute sm:rounded-[38px]"
+      className="fixed inset-0 z-[80] flex flex-col items-center justify-center overflow-hidden bg-[#F4F4F4]/96 px-6 backdrop-blur-2xl dark:bg-[#0F141B]/96 sm:absolute sm:rounded-[38px]"
       aria-live="polite"
       role="status"
     >
@@ -1055,7 +1046,7 @@ export function CascadeExit({ active }: { active: boolean }) {
                 ease: GRAVITY_EASE,
               }}
               style={{ zIndex: 20 - index }}
-              className="absolute flex h-11 min-w-[214px] items-center justify-center gap-2 rounded-full border border-white/[0.18] bg-[#171B24]/95 px-6 text-sm font-semibold text-white shadow-[0_14px_34px_rgba(0,0,0,0.65)] transform-gpu will-change-transform"
+              className="absolute flex h-11 min-w-[214px] items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-6 text-sm font-semibold text-[#465568] shadow-[0_14px_34px_rgba(70,85,104,0.16)] dark:border-white/[0.18] dark:bg-[#171E28]/95 dark:text-white dark:shadow-[0_14px_34px_rgba(0,0,0,0.65)] transform-gpu will-change-transform"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
               <span>{SCAN_STEP_LABELS[stepNum]}</span>
@@ -1064,7 +1055,7 @@ export function CascadeExit({ active }: { active: boolean }) {
         </div>
       )}
 
-      {/* Clean DarSense Emblem Lockup */}
+      {/* Official HomePulse Emblem Lockup */}
       <motion.div
         initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.65, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1076,20 +1067,19 @@ export function CascadeExit({ active }: { active: boolean }) {
         className="relative z-30 flex flex-col items-center text-center"
       >
         <div className="relative flex h-24 w-24 items-center justify-center">
-          {/* Concentric ghost echoes like the reference emblem beat */}
           {!reducedMotion && (
             <>
               <motion.span
-                initial={{ scale: 0.72, opacity: 0.5 }}
+                initial={{ scale: 0.72, opacity: 0.55 }}
                 animate={{ scale: 1.65, opacity: 0 }}
                 transition={{ duration: 0.75, delay: 0.3, ease: WHIP_EASE }}
-                className="pointer-events-none absolute inset-0 rounded-[26px] border border-[#10B981]/50"
+                className="pointer-events-none absolute inset-0 rounded-[26px] border border-[#465568]/50 dark:border-[#10B981]/50"
               />
               <motion.span
                 initial={{ scale: 0.8, opacity: 0.35 }}
                 animate={{ scale: 2.05, opacity: 0 }}
                 transition={{ duration: 0.9, delay: 0.38, ease: WHIP_EASE }}
-                className="pointer-events-none absolute inset-0 rounded-[30px] border border-white/20"
+                className="pointer-events-none absolute inset-0 rounded-[30px] border border-[#465568]/25 dark:border-white/20"
               />
             </>
           )}
@@ -1098,63 +1088,40 @@ export function CascadeExit({ active }: { active: boolean }) {
             initial={reducedMotion ? false : { rotate: -10 }}
             animate={{ rotate: 0 }}
             transition={{ ...CAMERA_SPRING, delay: 0.28 }}
-            className="relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-[#10B981]/45 bg-[#09090b] shadow-[0_24px_64px_rgba(16,185,129,0.24)]"
+            className="relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-[#465568]/20 bg-[#465568] shadow-[0_24px_64px_rgba(70,85,104,0.34)] dark:border-white/15 dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
           >
-            <svg viewBox="0 0 512 512" className="h-16 w-16" aria-hidden="true">
-              <rect
-                x="28"
-                y="28"
-                width="456"
-                height="456"
-                rx="92"
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="18"
-                strokeOpacity="0.32"
-              />
-              <motion.path
-                d="M96 276h84l40-108 64 176 44-92h88"
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="36"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={reducedMotion ? { pathLength: 1 } : { pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 0.48, delay: 0.32, ease: WHIP_EASE }}
-              />
-            </svg>
+            <HomePulseLogo variant="mark" tone="light" priority className="h-9 w-auto" />
           </motion.div>
 
-          {/* Subtle orbiting spark badge on top-right corner */}
           {!reducedMotion && (
             <motion.span
               initial={{ scale: 0, rotate: -24 }}
               animate={{ scale: 1, rotate: 0 }}
               transition={{ ...ORBIT_POP_SPRING, delay: 0.44 }}
-              className="absolute right-0.5 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-[#0D0F14] bg-[#10B981] text-[#0D0F14] shadow-[0_6px_18px_rgba(16,185,129,0.45)]"
+              className="absolute right-0.5 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#F4F4F4] bg-[#10B981] text-white shadow-[0_6px_18px_rgba(16,185,129,0.45)] dark:border-[#0F141B] dark:text-[#0F141B]"
             >
               <Sparkles className="h-3.5 w-3.5" strokeWidth={2.2} />
             </motion.span>
           )}
         </div>
 
-        <div className="mt-5">
-          <KineticStepTitle
-            text="DarSense"
-            delay={0.34}
-            className="text-2xl font-bold tracking-[-0.03em]"
-          />
-        </div>
+        <motion.div
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ ...CAMERA_SPRING, delay: 0.34 }}
+          className="mt-5"
+        >
+          <HomePulseLogo variant="wordmark" priority className="h-6 w-auto" />
+        </motion.div>
 
         <motion.div
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28, delay: 0.44, ease: WHIP_EASE }}
-          className="mt-2 inline-flex items-center gap-2 text-xs text-white/60"
+          className="mt-2.5 inline-flex items-center gap-2 text-xs text-[#5D6A7B] dark:text-slate-400"
         >
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
-          <span>Génération du certificat santé...</span>
+          <span>Génération du Diagnostic Home Score...</span>
         </motion.div>
       </motion.div>
     </motion.div>
