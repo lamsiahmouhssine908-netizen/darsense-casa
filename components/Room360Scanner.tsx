@@ -29,8 +29,11 @@ interface CapturedFrame {
   };
 }
 
-const TOTAL_SECTORS = 6;
-const FALLBACK_SWEEP_MS = 9000;
+const TOTAL_SECTORS = 4;
+const FALLBACK_SWEEP_MS = 8000;
+const MIN_MEAN_BRIGHTNESS = 6;
+const MAX_CAPTURE_WIDTH = 800;
+const JPEG_QUALITY = 0.8;
 
 function computeCanvasMetrics(ctx: CanvasRenderingContext2D, width: number, height: number) {
   const sampleW = Math.min(width, 160);
@@ -73,11 +76,12 @@ function computeCanvasMetrics(ctx: CanvasRenderingContext2D, width: number, heig
 }
 
 function captureVideoFrame(video: HTMLVideoElement, sector: number): CapturedFrame | null {
+  if (video.readyState < 2) return null;
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   if (!vw || !vh) return null;
 
-  const scale = Math.min(1, 640 / vw);
+  const scale = Math.min(1, MAX_CAPTURE_WIDTH / vw);
   const width = Math.max(1, Math.round(vw * scale));
   const height = Math.max(1, Math.round(vh * scale));
 
@@ -89,16 +93,58 @@ function captureVideoFrame(video: HTMLVideoElement, sector: number): CapturedFra
 
   ctx.drawImage(video, 0, 0, width, height);
   const metrics = computeCanvasMetrics(ctx, width, height);
-  const previewUrl = canvas.toDataURL("image/jpeg", 0.72);
+
+  // Reject solid-black or unprimed frames
+  if (metrics.avgLuma < MIN_MEAN_BRIGHTNESS) {
+    return null;
+  }
+
+  const previewUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
   const base64 = previewUrl.split(",")[1] || "";
+  if (base64.length < 256) return null;
 
   return {
     sector,
-    angleDeg: sector * 60,
+    angleDeg: sector * Math.round(360 / TOTAL_SECTORS),
     base64,
     previewUrl,
     metrics,
   };
+}
+
+function waitForDecodedFrame(video: HTMLVideoElement): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const vWithRvfc = video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+    };
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+
+    const safety = window.setTimeout(done, 220);
+
+    if (typeof vWithRvfc.requestVideoFrameCallback === "function") {
+      try {
+        vWithRvfc.requestVideoFrameCallback(() => {
+          window.clearTimeout(safety);
+          done();
+        });
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
+
+    requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        window.clearTimeout(safety);
+        done();
+      }, 120);
+    });
+  });
 }
 
 export default function Room360Scanner({ result, onComplete }: Props) {
@@ -146,6 +192,15 @@ export default function Room360Scanner({ result, onComplete }: Props) {
 
   const analyzeCapturedFrames = useCallback(
     async (frames: CapturedFrame[]) => {
+      const validFrames = frames.filter(
+        (f) => f.base64.length >= 256 && f.metrics.avgLuma >= MIN_MEAN_BRIGHTNESS
+      );
+      if (validFrames.length === 0) {
+        setError("Aucune image exploitable (capture noire). Vérifiez l'éclairage et réessayez.");
+        setMode("idle");
+        return;
+      }
+
       setMode("analyzing");
       setError(null);
       try {
@@ -153,12 +208,12 @@ export default function Room360Scanner({ result, onComplete }: Props) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            frames: frames.map((f) => f.base64),
-            frameMetrics: frames.map((f) => f.metrics),
+            frames: validFrames.slice(0, TOTAL_SECTORS).map((f) => f.base64),
+            frameMetrics: validFrames.slice(0, TOTAL_SECTORS).map((f) => f.metrics),
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data?.error || "Échec analyse 360°");
+        if (!res.ok) throw new Error(data?.error || "Échec de l'analyse 360°");
 
         const cracks = Boolean(data.cracksDetected ?? data.fissuresDetected);
         onComplete({
@@ -169,13 +224,13 @@ export default function Room360Scanner({ result, onComplete }: Props) {
           visualSummary: data.visualSummary || "Balayage 360° analysé.",
           wallScore: data.wallScore ?? 65,
           coverageDeg: data.coverageDeg ?? 360,
-          framesAnalyzed: data.framesAnalyzed ?? frames.length,
+          framesAnalyzed: data.framesAnalyzed ?? validFrames.length,
           observations: Array.isArray(data.observations) ? data.observations : undefined,
           engine: data.engine === "gemini" ? "gemini" : "oms-fallback",
         });
         setMode("done");
       } catch {
-        setError("Erreur d'analyse. Réessayez.");
+        setError("Erreur d'analyse des images. Réessayez.");
         setMode("idle");
       }
     },
@@ -254,62 +309,111 @@ export default function Room360Scanner({ result, onComplete }: Props) {
         window.removeEventListener("deviceorientation", handleYaw, true);
       };
 
-      requestAnimationFrame(async () => {
-        const video = videoRef.current;
-        if (!video || !streamRef.current) return;
-        video.srcObject = streamRef.current;
-        try {
-          await video.play();
-        } catch {
-          // autoplay handled via muted + playsInline
+      // Wait for React to mount the visible <video> element
+      const waitForVideoElement = async (): Promise<HTMLVideoElement | null> => {
+        for (let attempt = 0; attempt < 20; attempt++) {
+          if (videoRef.current) return videoRef.current;
+          await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+        }
+        return null;
+      };
+
+      const video = await waitForVideoElement();
+      if (!video || !streamRef.current) {
+        stopCameraResources();
+        setMode("idle");
+        setError("Initialisation caméra impossible. Réessayez.");
+        return;
+      }
+
+      video.srcObject = streamRef.current;
+      try {
+        await video.play();
+      } catch {
+        // autoplay handled via muted + playsInline
+      }
+
+      // Wait briefly for camera sensor auto-exposure to deliver non-black pixels
+      await new Promise((r) => window.setTimeout(r, 350));
+
+      sweepStartRef.current = performance.now();
+      let lastCaptureAttemptAt = 0;
+
+      const tick = () => {
+        if (finishingRef.current || !streamRef.current) return;
+        const now = performance.now();
+        const elapsed = now - sweepStartRef.current;
+
+        let pct: number;
+        if (gyroActiveRef.current) {
+          pct = Math.min(100, (accumulatedYawRef.current / 360) * 100);
+        } else {
+          pct = Math.min(100, (elapsed / FALLBACK_SWEEP_MS) * 100);
         }
 
-        sweepStartRef.current = performance.now();
+        setProgress(Math.round(pct));
 
-        const tick = () => {
-          if (finishingRef.current || !streamRef.current) return;
-          const elapsed = performance.now() - sweepStartRef.current;
+        const targetCount = Math.min(
+          TOTAL_SECTORS,
+          Math.floor((pct / 100) * TOTAL_SECTORS) + (pct >= 8 ? 1 : 0)
+        );
 
-          let pct: number;
-          if (gyroActiveRef.current) {
-            pct = Math.min(100, (accumulatedYawRef.current / 360) * 100);
-          } else {
-            pct = Math.min(100, (elapsed / FALLBACK_SWEEP_MS) * 100);
+        if (
+          videoRef.current &&
+          videoRef.current.readyState >= 2 &&
+          videoRef.current.videoWidth > 0 &&
+          videoRef.current.videoHeight > 0 &&
+          capturedRef.current.length < targetCount &&
+          now - lastCaptureAttemptAt > 180
+        ) {
+          lastCaptureAttemptAt = now;
+          const sectorIdx = capturedRef.current.length;
+          const frame = captureVideoFrame(videoRef.current, sectorIdx);
+          if (frame) {
+            capturedRef.current = [...capturedRef.current, frame];
+            setCapturedFrames(capturedRef.current);
           }
+        }
 
-          setProgress(Math.round(pct));
+        const sweepComplete = pct >= 100;
+        const timedOutWaiting = sweepComplete && elapsed > FALLBACK_SWEEP_MS + 3500;
 
-          const targetCount = Math.min(
-            TOTAL_SECTORS,
-            Math.floor((pct / 100) * TOTAL_SECTORS) + (pct >= 4 ? 1 : 0)
-          );
+        if (
+          (sweepComplete && capturedRef.current.length >= TOTAL_SECTORS) ||
+          timedOutWaiting
+        ) {
+          finishingRef.current = true;
 
+          // Final grab before stopping tracks if we still need a frame
           if (
             videoRef.current &&
-            videoRef.current.readyState >= 2 &&
-            capturedRef.current.length < targetCount
+            capturedRef.current.length < TOTAL_SECTORS &&
+            videoRef.current.readyState >= 2
           ) {
-            const sectorIdx = capturedRef.current.length;
-            const frame = captureVideoFrame(videoRef.current, sectorIdx);
-            if (frame) {
-              capturedRef.current = [...capturedRef.current, frame];
+            const extra = captureVideoFrame(videoRef.current, capturedRef.current.length);
+            if (extra) {
+              capturedRef.current = [...capturedRef.current, extra];
               setCapturedFrames(capturedRef.current);
             }
           }
 
-          if (pct >= 100 && capturedRef.current.length >= TOTAL_SECTORS) {
-            finishingRef.current = true;
-            const finalFrames = capturedRef.current.slice(0, TOTAL_SECTORS);
-            stopCameraResources();
-            analyzeCapturedFrames(finalFrames);
+          const finalFrames = capturedRef.current.slice(0, TOTAL_SECTORS);
+          stopCameraResources();
+
+          if (finalFrames.length === 0) {
+            setError("Aucune image nette capturée (flux noir). Vérifiez l'éclairage et réessayez.");
+            setMode("idle");
             return;
           }
 
-          rafRef.current = requestAnimationFrame(tick);
-        };
+          analyzeCapturedFrames(finalFrames);
+          return;
+        }
 
         rafRef.current = requestAnimationFrame(tick);
-      });
+      };
+
+      rafRef.current = requestAnimationFrame(tick);
     } catch {
       stopCameraResources();
       setMode("idle");
@@ -335,58 +439,108 @@ export default function Room360Scanner({ result, onComplete }: Props) {
     setCapturedFrames([]);
 
     const objectUrl = URL.createObjectURL(file);
+    let tempVideo: HTMLVideoElement | null = null;
+
     try {
+      // Mount visibly (tiny opacity) so iOS Safari & Android Chrome decode frames cleanly
       const video = document.createElement("video");
       video.src = objectUrl;
       video.muted = true;
       video.playsInline = true;
+      video.setAttribute("playsinline", "true");
+      video.setAttribute("muted", "true");
       video.preload = "auto";
+      video.style.position = "fixed";
+      video.style.left = "0";
+      video.style.top = "0";
+      video.style.width = "2px";
+      video.style.height = "2px";
+      video.style.opacity = "0.001";
+      video.style.pointerEvents = "none";
+      video.style.zIndex = "-1";
+      document.body.appendChild(video);
+      tempVideo = video;
+      video.load();
 
       await new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error("Video load timeout")), 10000);
-        video.onloadedmetadata = () => {
+        const timeout = window.setTimeout(() => reject(new Error("Délai de chargement dépassé")), 12000);
+        const onReady = () => {
           window.clearTimeout(timeout);
           resolve();
         };
+        video.onloadeddata = onReady;
         video.onerror = () => {
           window.clearTimeout(timeout);
-          reject(new Error("Video decode error"));
+          reject(new Error("Erreur de décodage vidéo"));
         };
       });
+
+      // Prime mobile Safari decoder with a brief muted play/pause
+      try {
+        await video.play();
+        await new Promise((r) => window.setTimeout(r, 120));
+        video.pause();
+      } catch {
+        // Proceed with seeked extraction
+      }
 
       const duration = Number.isFinite(video.duration) && video.duration > 0.3 ? video.duration : 3;
       const extracted: CapturedFrame[] = [];
 
-      for (let i = 0; i < TOTAL_SECTORS; i++) {
-        const ratio = (i + 0.5) / TOTAL_SECTORS;
-        const targetTime = Math.min(duration - 0.05, Math.max(0.05, duration * ratio));
-
+      const seekAndCapture = async (targetTime: number, sectorIdx: number): Promise<CapturedFrame | null> => {
+        const safeTime = Math.min(Math.max(0.05, targetTime), Math.max(0.05, duration - 0.05));
         await new Promise<void>((resolve) => {
-          const t = window.setTimeout(resolve, 1500);
-          video.onseeked = () => {
-            window.clearTimeout(t);
+          const timeout = window.setTimeout(resolve, 1800);
+          const onSeeked = () => {
+            window.clearTimeout(timeout);
+            video.removeEventListener("seeked", onSeeked);
             resolve();
           };
-          video.currentTime = targetTime;
+          video.addEventListener("seeked", onSeeked);
+          video.currentTime = safeTime;
         });
 
-        const frame = captureVideoFrame(video, i);
+        await waitForDecodedFrame(video);
+        return captureVideoFrame(video, sectorIdx);
+      };
+
+      for (let i = 0; i < TOTAL_SECTORS; i++) {
+        const ratio = (i + 0.5) / TOTAL_SECTORS;
+        const baseTime = duration * ratio;
+
+        let frame = await seekAndCapture(baseTime, i);
+        // Retry slightly offset timestamps if a black frame was encountered
+        if (!frame) {
+          frame = await seekAndCapture(baseTime + 0.25, i);
+        }
+        if (!frame) {
+          frame = await seekAndCapture(Math.max(0.1, baseTime - 0.25), i);
+        }
+
         if (frame) {
           extracted.push(frame);
           setCapturedFrames([...extracted]);
-          setProgress(Math.round(((i + 1) / TOTAL_SECTORS) * 100));
         }
+        setProgress(Math.round(((i + 1) / TOTAL_SECTORS) * 100));
       }
 
       if (extracted.length === 0) {
-        throw new Error("Aucune image extraite");
+        setError("Aucune image nette extraite de la vidéo (images noires). Filmez dans une pièce éclairée et réessayez.");
+        setMode("idle");
+        return;
       }
 
       await analyzeCapturedFrames(extracted);
     } catch {
-      setError("Format vidéo non lisible. Essayez un MP4/MOV court.");
+      setError("Format vidéo non lisible. Essayez une courte vidéo MP4 ou MOV.");
       setMode("idle");
     } finally {
+      if (tempVideo) {
+        tempVideo.pause();
+        tempVideo.removeAttribute("src");
+        tempVideo.load();
+        tempVideo.remove();
+      }
       URL.revokeObjectURL(objectUrl);
     }
   };
@@ -460,7 +614,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
               </p>
             </div>
 
-            <div className="grid grid-cols-6 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5">
               {Array.from({ length: TOTAL_SECTORS }).map((_, idx) => {
                 const done = idx < capturedFrames.length;
                 return (
@@ -472,7 +626,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
                         : "border border-white/[0.14] bg-black/45 text-white/60"
                     }`}
                   >
-                    {idx * 60}°
+                    {idx * 90}°
                   </div>
                 );
               })}
@@ -497,27 +651,39 @@ export default function Room360Scanner({ result, onComplete }: Props) {
             </div>
             <p className="mt-2 text-xs text-white/55">
               {mode === "extracting"
-                ? "Extraction des 6 vues..."
+                ? "Extraction des 4 vues nettes..."
                 : mode === "analyzing"
                 ? "Analyse IA Gemini en cours..."
-                : "6 secteurs • Humidité & fissures"}
+                : "4 secteurs • Humidité & fissures"}
             </p>
           </div>
         </div>
       )}
 
-      {/* Captured Keyframes Strip */}
+      {/* Captured Keyframes Preview Strip */}
       {capturedFrames.length > 0 && mode !== "camera" && (
-        <div className="grid grid-cols-6 gap-1.5">
-          {capturedFrames.map((f) => (
-            <div
-              key={f.sector}
-              className="relative overflow-hidden rounded-xl border border-white/[0.10] bg-[#0D0F14]"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={f.previewUrl} alt={`${f.angleDeg}°`} className="h-12 w-full object-cover" />
-            </div>
-          ))}
+        <div className="space-y-1.5">
+          <div className="text-center text-[11px] text-white/45">
+            {capturedFrames.length} vue{capturedFrames.length > 1 ? "s" : ""} capturée{capturedFrames.length > 1 ? "s" : ""}
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {capturedFrames.map((f) => (
+              <div
+                key={f.sector}
+                className="relative overflow-hidden rounded-xl border border-white/[0.12] bg-[#0D0F14]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={f.previewUrl}
+                  alt={`Vue ${f.angleDeg}°`}
+                  className="h-16 w-full object-cover"
+                />
+                <span className="absolute bottom-1 right-1 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-medium text-white/85">
+                  {f.angleDeg}°
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -560,7 +726,7 @@ export default function Room360Scanner({ result, onComplete }: Props) {
         </div>
       )}
 
-      {error && <p className="text-center text-xs text-white/60">{error}</p>}
+      {error && <p className="text-center text-xs text-white/65">{error}</p>}
 
       {/* Primary & Secondary Actions */}
       {mode !== "camera" && (
