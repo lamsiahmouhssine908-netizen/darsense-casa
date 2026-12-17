@@ -22,10 +22,17 @@ const CasaMap = dynamic(() => import("@/components/CasaMap"), {
 });
 
 function getKeyStrength(scan: PropertyScan): string {
+  const wallLabel =
+    scan.wall.humidityRisk < 25
+      ? `Murs sains · ${scan.wall.humidityRisk}% hum.`
+      : scan.wall.humidityRisk <= 50
+      ? `Humidité modérée · ${scan.wall.humidityRisk}%`
+      : `Humidité élevée · ${scan.wall.humidityRisk}%`;
+
   const candidates = [
     { score: scan.solar.solarScore, label: `Ensoleillé · ${scan.solar.sunHoursWinter}h/j` },
     { score: scan.acoustic.acousticScore, label: `Calme · ${scan.acoustic.ambientDb} dB` },
-    { score: scan.wall.wallScore, label: `Murs sains · ${scan.wall.humidityRisk}% hum.` },
+    { score: scan.wall.wallScore, label: wallLabel },
     { score: scan.network.networkScore, label: `Réseau · ${Math.round(scan.network.downloadMbps)} Mbps` },
   ];
   candidates.sort((a, b) => b.score - a.score);
@@ -34,7 +41,7 @@ function getKeyStrength(scan: PropertyScan): string {
 
 export default function ExplorePage() {
   const [scans, setScans] = useState<PropertyScan[]>([]);
-  const [filterProfile, setFilterProfile] = useState<HealthProfileId>("asthma");
+  const [filterProfile, setFilterProfile] = useState<HealthProfileId>("standard");
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [aiExplanation, setAiExplanation] = useState<string | null>(null);
