@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   AcousticAnalysis,
+  AirQualityData,
   azimuthToOrientation,
   BuildingPhysics,
   NetworkAnalysis,
@@ -24,6 +25,7 @@ import {
   WallAnalysis,
   WeatherBaseline7d,
 } from "@/lib/types";
+import { computeSolarExposure } from "@/lib/physics";
 import { getSavedProfile, saveScanAsync } from "@/lib/storage";
 import SolarRadar from "@/components/SolarRadar";
 import AcousticLab from "@/components/AcousticLab";
@@ -54,6 +56,15 @@ const DEFAULT_WEATHER_BASELINE_7D: WeatherBaseline7d = {
   maxHumidity7d: 84,
 };
 
+const DEFAULT_SUNSHINE_RATIO = 0.74;
+
+function mapEuropeanAqiGrade(euAqi: number): AirQualityData["grade"] {
+  if (euAqi <= 40) return "Bon";
+  if (euAqi <= 60) return "Moyen";
+  if (euAqi <= 80) return "Dégradé";
+  return "Mauvais";
+}
+
 export default function ScanPage() {
   const router = useRouter();
   const {
@@ -78,6 +89,8 @@ export default function ScanPage() {
   const [azimuth, setAzimuth] = useState(165);
   const [windKmh, setWindKmh] = useState(15);
   const [outdoorHumidity, setOutdoorHumidity] = useState(72);
+  const [sunshineRatio, setSunshineRatio] = useState<number>(DEFAULT_SUNSHINE_RATIO);
+  const [airQuality, setAirQuality] = useState<AirQualityData | null>(null);
   const [solarResult, setSolarResult] = useState<SolarAnalysis | null>(null);
 
   const [buildingPhysics, setBuildingPhysics] = useState<BuildingPhysics>({
@@ -99,14 +112,23 @@ export default function ScanPage() {
   const neighborhoodEditedRef = useRef(false);
 
   const fetchWeather = useCallback(async (lat: number, lng: number) => {
-    try {
-      const res = await fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=relative_humidity_2m,wind_speed_10m&hourly=relative_humidity_2m,dew_point_2m,temperature_2m&past_days=7&forecast_days=1`
-      );
-      if (!res.ok) {
-        throw new Error(`Open-Meteo HTTP ${res.status}`);
-      }
-      const data = await res.json();
+    const [weatherOutcome, aqiOutcome] = await Promise.allSettled([
+      fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=relative_humidity_2m,wind_speed_10m&hourly=relative_humidity_2m,dew_point_2m,temperature_2m&daily=sunshine_duration,daylight_duration&past_days=7&forecast_days=1`
+      ).then(async (res) => {
+        if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+        return res.json();
+      }),
+      fetch(
+        `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=european_aqi,pm2_5,nitrogen_dioxide`
+      ).then(async (res) => {
+        if (!res.ok) throw new Error(`Open-Meteo AQI HTTP ${res.status}`);
+        return res.json();
+      }),
+    ]);
+
+    if (weatherOutcome.status === "fulfilled" && weatherOutcome.value) {
+      const data = weatherOutcome.value;
       if (data?.current) {
         setWindKmh(Math.round(data.current.wind_speed_10m ?? 15));
         setOutdoorHumidity(Math.round(data.current.relative_humidity_2m ?? 72));
@@ -160,9 +182,71 @@ export default function ScanPage() {
               )
             : DEFAULT_WEATHER_BASELINE_7D.maxHumidity7d,
       });
-    } catch {
+
+      // Extract real daily sunshine_duration / daylight_duration ratio
+      const dailySun: unknown[] = Array.isArray(data?.daily?.sunshine_duration)
+        ? data.daily.sunshine_duration
+        : [];
+      const dailyDaylight: unknown[] = Array.isArray(data?.daily?.daylight_duration)
+        ? data.daily.daylight_duration
+        : [];
+      const ratios: number[] = [];
+      const pairCount = Math.min(dailySun.length, dailyDaylight.length);
+      for (let i = 0; i < pairCount; i++) {
+        const sunSec = dailySun[i];
+        const daySec = dailyDaylight[i];
+        if (
+          typeof sunSec === "number" &&
+          typeof daySec === "number" &&
+          Number.isFinite(sunSec) &&
+          Number.isFinite(daySec) &&
+          daySec > 0
+        ) {
+          ratios.push(Math.min(1, Math.max(0, sunSec / daySec)));
+        }
+      }
+      if (ratios.length > 0) {
+        const avgRatio = Math.min(0.95, Math.max(0.35, mean(ratios)));
+        setSunshineRatio(Number(avgRatio.toFixed(3)));
+      } else {
+        setSunshineRatio(DEFAULT_SUNSHINE_RATIO);
+      }
+    } else {
       // default Casablanca weather & 7-day baseline
       setWeatherBaseline7d(DEFAULT_WEATHER_BASELINE_7D);
+      setSunshineRatio(DEFAULT_SUNSHINE_RATIO);
+    }
+
+    if (aqiOutcome.status === "fulfilled" && aqiOutcome.value?.current) {
+      const currentAqi = aqiOutcome.value.current;
+      const rawEuAqi = currentAqi.european_aqi;
+      const rawPm25 = currentAqi.pm2_5;
+      const rawNo2 = currentAqi.nitrogen_dioxide;
+
+      if (typeof rawEuAqi === "number" && Number.isFinite(rawEuAqi)) {
+        const euAqi = Math.max(0, Math.round(rawEuAqi));
+        const pm25 =
+          typeof rawPm25 === "number" && Number.isFinite(rawPm25)
+            ? Number(Math.max(0, rawPm25).toFixed(1))
+            : 0;
+        const no2 =
+          typeof rawNo2 === "number" && Number.isFinite(rawNo2)
+            ? Number(Math.max(0, rawNo2).toFixed(1))
+            : 0;
+        const parsedAqi: AirQualityData = {
+          euAqi,
+          pm25,
+          no2,
+          grade: mapEuropeanAqiGrade(euAqi),
+        };
+        setAirQuality(parsedAqi);
+        setSolarResult((prev) => (prev && !prev.airQuality ? { ...prev, airQuality: parsedAqi } : prev));
+      } else {
+        setAirQuality(null);
+      }
+    } else {
+      // Never invent fake AQI when offline
+      setAirQuality(null);
     }
   }, []);
 
@@ -232,47 +316,119 @@ export default function ScanPage() {
     locateUser(false);
   }, [locateUser]);
 
+  const buildAstronomicalSolar = useCallback(
+    (targetAzimuth: number, targetFloor: BuildingPhysics["floor"]): SolarAnalysis => {
+      const exposure = computeSolarExposure({
+        lat: coords.lat,
+        azimuthDeg: targetAzimuth,
+        sunshineRatio,
+        floor: targetFloor,
+      });
+      const windPenalty = windKmh > 22 ? 10 : windKmh > 16 ? 5 : 0;
+      const humPenalty = outdoorHumidity > 78 ? 8 : 0;
+      const score = Math.max(20, Math.min(98, exposure.baseSolarScore - windPenalty - humPenalty));
+      return {
+        azimuth: targetAzimuth,
+        orientation: exposure.orientation,
+        sunHoursWinter: exposure.sunHoursWinter,
+        sunHoursSummer: exposure.sunHoursSummer,
+        sunshineRatioPct: exposure.sunshineRatioPct,
+        astronomical: true,
+        windKmh,
+        outdoorHumidity,
+        solarScore: score,
+        ...(airQuality ? { airQuality } : {}),
+      };
+    },
+    [coords.lat, sunshineRatio, windKmh, outdoorHumidity, airQuality]
+  );
+
   const confirmSolar = () => {
-    const info = azimuthToOrientation(azimuth);
-    const windPenalty = windKmh > 22 ? 10 : windKmh > 16 ? 5 : 0;
-    const humPenalty = outdoorHumidity > 78 ? 8 : 0;
-    const score = Math.max(20, Math.min(98, info.baseSolarScore - windPenalty - humPenalty));
-    setSolarResult({
-      azimuth,
-      orientation: info.orientation,
-      sunHoursWinter: info.sunHoursWinter,
-      windKmh,
-      outdoorHumidity,
-      solarScore: score,
-    });
+    setSolarResult(buildAstronomicalSolar(azimuth, buildingPhysics.floor));
     goToStep(3, "dolly");
   };
 
   const runNetworkTest = async () => {
     setTestingNet(true);
     try {
-      const t0 = performance.now();
-      await fetch("/api/health-match?ping=1", { cache: "no-store" });
-      const pingMs = Math.max(12, Math.round(performance.now() - t0));
+      const nonce = Date.now();
 
-      const t1 = performance.now();
-      const res = await fetch("/api/health-match?payload=1", { cache: "no-store" });
-      const text = await res.text();
-      const durationSec = Math.max(0.02, (performance.now() - t1) / 1000);
-      const downloadMbps = Number(
-        Math.min(120, Math.max(2.5, (text.length * 8) / durationSec / 1_000_000)).toFixed(1)
-      );
+      // 1. 4 sequential lightweight ?ping=1 requests for Median Ping & Jitter
+      const rawPings: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const t0 = performance.now();
+        await fetch(`/api/health-match?ping=1&seq=${i}&t=${nonce}`, { cache: "no-store" });
+        rawPings.push(Math.max(1, performance.now() - t0));
+      }
+
+      const calcMedian = (vals: number[]) => {
+        const s = [...vals].sort((a, b) => a - b);
+        const mid = Math.floor(s.length / 2);
+        return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+      };
+
+      const rawMedian = calcMedian(rawPings);
+      // Discard 1st warm-up ping if TLS/TCP handshake made it >2x median
+      const pings =
+        rawPings.length >= 4 && rawPings[0] > rawMedian * 2
+          ? rawPings.slice(1)
+          : rawPings;
+
+      const pingMs = Math.max(1, Math.round(calcMedian(pings)));
+      let jitterDiffSum = 0;
+      for (let i = 1; i < pings.length; i++) {
+        jitterDiffSum += Math.abs(pings[i] - pings[i - 1]);
+      }
+      const jitterMs =
+        pings.length > 1 ? Math.round(jitterDiffSum / (pings.length - 1)) : 0;
+
+      // 2. 2 parallel 512 KB uncompressible binary downloads (1 MB total payload)
+      const chunkBytes = 524288;
+      const tDownStart = performance.now();
+      const [bufA, bufB] = await Promise.all([
+        fetch(`/api/health-match?bytes=${chunkBytes}&stream=1&t=${nonce}`, {
+          cache: "no-store",
+        }).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        }),
+        fetch(`/api/health-match?bytes=${chunkBytes}&stream=2&t=${nonce}`, {
+          cache: "no-store",
+        }).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        }),
+      ]);
+      const elapsedSec = Math.max(0.005, (performance.now() - tDownStart) / 1000);
+      const totalBytes = bufA.byteLength + bufB.byteLength;
+      const downloadMbps = Number(((totalBytes * 8) / elapsedSec / 1_000_000).toFixed(1));
 
       const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
-      const effectiveType = conn?.effectiveType?.toUpperCase() || (downloadMbps > 35 ? "5G / 4G+" : "4G");
+      const effectiveType =
+        conn?.effectiveType?.toUpperCase() ||
+        (downloadMbps >= 40 ? "5G / 4G+" : downloadMbps >= 10 ? "4G" : "3G / Faible");
+
+      // Score combines sustained Mbps + Median Ping + Jitter (penalizing jitter > 25 ms for video calls)
+      const speedPoints = Math.min(65, downloadMbps * 1.45);
+      const pingPoints = Math.max(0, 25 - Math.max(0, pingMs - 15) * 0.22);
+      const stabilityPoints = Math.max(0, 10 - jitterMs * 0.35);
+      const highJitterPenalty =
+        jitterMs > 25 ? Math.min(18, (jitterMs - 25) * 0.45) : 0;
+
       const networkScore = Math.max(
-        25,
-        Math.min(98, Math.round(Math.min(70, downloadMbps * 1.4) + Math.max(0, 30 - pingMs * 0.25)))
+        10,
+        Math.min(98, Math.round(speedPoints + pingPoints + stabilityPoints - highJitterPenalty))
       );
 
-      setNetworkResult({ pingMs, downloadMbps, effectiveType, networkScore });
+      setNetworkResult({ pingMs, jitterMs, downloadMbps, effectiveType, networkScore });
     } catch {
-      setNetworkResult({ pingMs: 58, downloadMbps: 18.4, effectiveType: "4G", networkScore: 68 });
+      setNetworkResult({
+        pingMs: 58,
+        jitterMs: 14,
+        downloadMbps: 18.4,
+        effectiveType: "4G",
+        networkScore: 68,
+      });
     } finally {
       setTestingNet(false);
     }
@@ -287,7 +443,12 @@ export default function ScanPage() {
     wall: WallAnalysis;
     network: NetworkAnalysis;
   }) => {
-    const solar = override?.solar || solarResult;
+    // Re-apply final selected floor shading (Step 4) when finalizing a real scan
+    const solar =
+      override?.solar ||
+      (solarResult?.astronomical
+        ? buildAstronomicalSolar(solarResult.azimuth, buildingPhysics.floor)
+        : solarResult);
     const acoustic = override?.acoustic || acousticResult;
     const wall = override?.wall || wallResult;
     const network = override?.network || networkResult;
@@ -729,6 +890,10 @@ export default function ScanPage() {
                   azimuth={azimuth}
                   windKmh={windKmh}
                   outdoorHumidity={outdoorHumidity}
+                  lat={coords.lat}
+                  sunshineRatio={sunshineRatio}
+                  floor={buildingPhysics.floor}
+                  airQuality={airQuality}
                   onChangeAzimuth={setAzimuth}
                 />
 
@@ -884,27 +1049,29 @@ export default function ScanPage() {
                 {networkResult && (
                   <StepChrome delay={0.06} className="grid grid-cols-3 pt-1 text-center">
                     <div>
-                      <div className="text-lg font-semibold text-[#465568] dark:text-white">
+                      <div className="tabular-nums text-lg font-semibold text-[#465568] dark:text-white">
                         {networkResult.downloadMbps} Mbps
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
-                        Débit
+                        Débit réel
                       </div>
                     </div>
                     <div>
-                      <div className="text-lg font-semibold text-[#465568] dark:text-white">
+                      <div className="tabular-nums text-lg font-semibold text-[#465568] dark:text-white">
                         {networkResult.pingMs} ms
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
-                        Latence
+                        Ping médian
                       </div>
                     </div>
                     <div>
-                      <div className="text-lg font-semibold text-[#465568] dark:text-white">
-                        {networkResult.effectiveType}
+                      <div className="tabular-nums text-lg font-semibold text-[#465568] dark:text-white">
+                        {networkResult.jitterMs !== undefined
+                          ? `${networkResult.jitterMs} ms`
+                          : networkResult.effectiveType}
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
-                        Signal
+                        {networkResult.jitterMs !== undefined ? "Jitter visio" : "Signal"}
                       </div>
                     </div>
                   </StepChrome>

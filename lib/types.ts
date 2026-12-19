@@ -16,13 +16,24 @@ export interface WeatherBaseline7d {
   maxHumidity7d: number;
 }
 
+export interface AirQualityData {
+  euAqi: number;
+  pm25: number;
+  no2: number;
+  grade: "Bon" | "Moyen" | "Dégradé" | "Mauvais";
+}
+
 export interface SolarAnalysis {
   azimuth: number;
   orientation: string;
   sunHoursWinter: number;
+  sunHoursSummer?: number;
+  sunshineRatioPct?: number;
+  astronomical?: boolean;
   windKmh: number;
   outdoorHumidity: number;
   solarScore: number;
+  airQuality?: AirQualityData;
 }
 
 export interface AcousticAnalysis {
@@ -31,6 +42,10 @@ export interface AcousticAnalysis {
   echoMs: number;
   isolationGrade: "Excellente" | "Moyenne" | "Faible";
   acousticScore: number;
+  leqDb?: number;
+  l90Db?: number;
+  weighting?: "dBA";
+  clapDetected?: boolean;
 }
 
 export interface WallAnalysis {
@@ -48,6 +63,9 @@ export interface WallAnalysis {
   confidenceScore?: number;
   buildingPhysics?: BuildingPhysics;
   weatherBaseline7d?: WeatherBaseline7d;
+  indoorDewPointC?: number;
+  dewPointMarginC?: number;
+  condensationRisk?: "faible" | "modere" | "eleve";
   hotspotFindings?: {
     zone: "ceiling_corner" | "window_frame" | "baseboard";
     status: "clean" | "warning" | "high_risk";
@@ -57,6 +75,7 @@ export interface WallAnalysis {
 
 export interface NetworkAnalysis {
   pingMs: number;
+  jitterMs?: number;
   downloadMbps: number;
   effectiveType: string;
   networkScore: number;
@@ -192,6 +211,10 @@ export function computeDeterministicHealthMatch(
       network.networkScore * 0.15
   );
 
+  const euAqi = solar.airQuality?.euAqi;
+  const highCondensation = wall.condensationRisk === "eleve";
+  const jitterMs = network.jitterMs;
+
   let personal = globalScore;
   if (profile === "asthma") {
     personal = Math.round(
@@ -202,6 +225,11 @@ export function computeDeterministicHealthMatch(
     );
     if (wall.moldDetected) personal = Math.min(personal, 36);
     if (wall.humidityRisk > 65) personal -= 12;
+    if (highCondensation && !wall.moldDetected) personal -= 5;
+    if (typeof euAqi === "number") {
+      if (euAqi > 80) personal -= 12;
+      else if (euAqi > 60) personal -= 6;
+    }
   } else if (profile === "rheumatism") {
     personal = Math.round(
       solar.solarScore * 0.45 +
@@ -210,6 +238,7 @@ export function computeDeterministicHealthMatch(
         network.networkScore * 0.05
     );
     if (solar.windKmh > 20 && solar.sunHoursWinter < 3) personal -= 10;
+    if (highCondensation) personal -= 6;
   } else if (profile === "telework") {
     personal = Math.round(
       acoustic.acousticScore * 0.5 +
@@ -218,32 +247,61 @@ export function computeDeterministicHealthMatch(
         wall.wallScore * 0.05
     );
     if (acoustic.ambientDb > 58) personal -= 10;
+    if (typeof jitterMs === "number") {
+      if (jitterMs > 45) personal -= 10;
+      else if (jitterMs > 25) personal -= 6;
+    }
   }
   personal = Math.max(8, Math.min(98, personal));
 
+  const badAir = typeof euAqi === "number" && euAqi > 80;
+  const degradedAir = typeof euAqi === "number" && euAqi > 60;
+
   const asthmaStatus: "safe" | "warning" | "danger" =
-    wall.moldDetected || wall.humidityRisk >= 65
+    wall.moldDetected || wall.humidityRisk >= 65 || badAir
       ? "danger"
-      : wall.humidityRisk >= 45 || solar.solarScore < 55
+      : wall.humidityRisk >= 45 || solar.solarScore < 55 || highCondensation || degradedAir
       ? "warning"
       : "safe";
 
   const rheumStatus: "safe" | "warning" | "danger" =
-    solar.sunHoursWinter < 3 && wall.humidityRisk >= 55
+    (solar.sunHoursWinter < 3 && wall.humidityRisk >= 55) || (highCondensation && solar.sunHoursWinter < 3.5)
       ? "danger"
-      : solar.sunHoursWinter < 4.5 || solar.windKmh > 20
+      : solar.sunHoursWinter < 4.5 || solar.windKmh > 20 || highCondensation
       ? "warning"
       : "safe";
 
+  const noiseUnit = acoustic.weighting === "dBA" ? "dBA" : "dB";
+  const noiseLevel = acoustic.leqDb ?? acoustic.ambientDb;
   const noiseStatus: "safe" | "warning" | "danger" =
-    acoustic.ambientDb >= 58 || acoustic.isolationGrade === "Faible"
+    noiseLevel >= 58 || acoustic.isolationGrade === "Faible"
       ? "danger"
-      : acoustic.ambientDb >= 45
+      : noiseLevel >= 45
       ? "warning"
       : "safe";
 
   const netStatus: "safe" | "warning" | "danger" =
-    network.downloadMbps < 8 ? "danger" : network.downloadMbps < 20 ? "warning" : "safe";
+    network.downloadMbps < 8 || (typeof jitterMs === "number" && jitterMs > 55)
+      ? "danger"
+      : network.downloadMbps < 20 || (typeof jitterMs === "number" && jitterMs > 25)
+      ? "warning"
+      : "safe";
+
+  const marginNote =
+    typeof wall.dewPointMarginC === "number"
+      ? ` · Marge condensation ${wall.dewPointMarginC >= 0 ? "+" : ""}${wall.dewPointMarginC}°C`
+      : "";
+  const aqiNote = solar.airQuality
+    ? ` · Air AQI ${solar.airQuality.euAqi} (${solar.airQuality.grade}, PM2.5 ${solar.airQuality.pm25} µg/m³)`
+    : "";
+  const seasonNote =
+    typeof solar.sunHoursSummer === "number"
+      ? `${solar.sunHoursWinter}h/j hiver · ${solar.sunHoursSummer}h/j été`
+      : `${solar.sunHoursWinter}h/j hiver`;
+  const l90Note =
+    typeof acoustic.l90Db === "number" ? ` (fond calme L90 : ${acoustic.l90Db} ${noiseUnit})` : "";
+  const jitterNote =
+    typeof jitterMs === "number" ? `, jitter ${jitterMs} ms` : "";
 
   const conditionAlerts: ConditionAlert[] = [
     {
@@ -252,10 +310,10 @@ export function computeDeterministicHealthMatch(
       badgeText: asthmaStatus === "danger" ? "Déconseillé" : asthmaStatus === "warning" ? "Vigilance" : "Compatible",
       reason:
         asthmaStatus === "danger"
-          ? `Risque humidité à ${wall.humidityRisk}% (norme OMS : 40–60%). Risque élevé de moisissures et acariens.`
+          ? `Risque humidité à ${wall.humidityRisk}% (norme OMS : 40–60%)${marginNote}${aqiNote}. Risque élevé de moisissures ou irritation respiratoire.`
           : asthmaStatus === "warning"
-          ? `Humidité modérée (${wall.humidityRisk}%) avec ensoleillement ${solar.orientation}. Aération quotidienne obligatoire.`
-          : `Murs sains (${wall.humidityRisk}% risque) et bon renouvellement solaire conforme aux seuils OMS.`,
+          ? `Humidité ${wall.humidityRisk}% (${solar.orientation})${marginNote}${aqiNote}. Aération quotidienne recommandée.`
+          : `Murs sains (${wall.humidityRisk}% risque)${marginNote}${aqiNote} conformes aux seuils OMS.`,
     },
     {
       condition: "Rhumatisme & Douleurs (الروماتيزم)",
@@ -263,8 +321,8 @@ export function computeDeterministicHealthMatch(
       badgeText: rheumStatus === "danger" ? "Déconseillé" : rheumStatus === "warning" ? "Vigilance" : "Compatible",
       reason:
         rheumStatus === "danger"
-          ? `Faible soleil en hiver (${solar.sunHoursWinter}h/j) + humidité côtière (${solar.outdoorHumidity}%). Logement froid.`
-          : `Exposition ${solar.orientation} (${solar.sunHoursWinter}h soleil/j) et vent mesuré à ${solar.windKmh} km/h.`,
+          ? `Faible soleil (${seasonNote}) + humidité côtière (${solar.outdoorHumidity}%)${marginNote}. Logement froid/humide.`
+          : `Exposition ${solar.orientation} (${seasonNote}) et vent mesuré à ${solar.windKmh} km/h${marginNote}.`,
     },
     {
       condition: "Sommeil, Migraine & Télétravail (الهدوء)",
@@ -272,14 +330,14 @@ export function computeDeterministicHealthMatch(
       badgeText: noiseStatus === "danger" ? "Déconseillé" : noiseStatus === "warning" ? "Vigilance" : "Compatible",
       reason:
         noiseStatus === "danger"
-          ? `Bruit ambiant à ${acoustic.ambientDb} dB (seuil OMS nuit < 45 dB) et isolation ${acoustic.isolationGrade.toLowerCase()}.`
-          : `Niveau acoustique maîtrisé (${acoustic.ambientDb} dB) avec isolation ${acoustic.isolationGrade.toLowerCase()}.`,
+          ? `Bruit ambiant à ${noiseLevel} ${noiseUnit}${l90Note} (seuil OMS nuit < 45 dBA) et isolation ${acoustic.isolationGrade.toLowerCase()}.`
+          : `Niveau acoustique maîtrisé (${noiseLevel} ${noiseUnit}${l90Note}) avec isolation ${acoustic.isolationGrade.toLowerCase()}.`,
     },
     {
       condition: "Connectivité Indoor 4G/5G (الريزو)",
       status: netStatus,
       badgeText: netStatus === "danger" ? "Signal Faible" : netStatus === "warning" ? "Correct" : "Optimal",
-      reason: `Débit intérieur mesuré à ${network.downloadMbps} Mbps (latence ${network.pingMs} ms).`,
+      reason: `Débit réel ${network.downloadMbps} Mbps (ping médian ${network.pingMs} ms${jitterNote}).`,
     },
   ];
 
@@ -290,13 +348,13 @@ export function computeDeterministicHealthMatch(
     verdict === "Recommandé"
       ? `Logement sain (${personal}% match) respectant les principaux seuils OMS pour votre profil.`
       : verdict === "Sous conditions"
-      ? `Compatibilité moyenne (${personal}%). Des points d'humidité ou de bruit demandent correction avant signature.`
+      ? `Compatibilité moyenne (${personal}%). Des points d'humidité, de bruit ou de stabilité réseau demandent attention avant signature.`
       : `Alerte santé (${personal}% match) : les conditions mesurées présentent un risque concret pour votre profil.`;
 
   const negotiationTip =
-    wall.humidityRisk >= 60
+    wall.humidityRisk >= 60 || highCondensation
       ? "Exigez un traitement anti-humidité + peinture hydrofuge avant entrée, ou négociez -400 DH/mois sur le loyer."
-      : acoustic.ambientDb >= 55
+      : noiseLevel >= 55
       ? "Demandez la pose de joints phoniques / double vitrage, ou négociez -300 DH/mois vu l'exposition au bruit."
       : "Score solide : ce bien justifie son loyer du marché. Vérifiez simplement le contrat et les charges syndic.";
 

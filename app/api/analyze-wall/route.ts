@@ -5,6 +5,10 @@ import type {
   VentilationType,
   WeatherBaseline7d,
 } from "@/lib/types";
+import {
+  computePsychrometricHumidity,
+  type PsychrometricHumidityResult,
+} from "@/lib/physics";
 
 type ScanMode = "hotspots" | "360";
 type HotspotZone = "ceiling_corner" | "window_frame" | "baseboard";
@@ -167,29 +171,21 @@ function parseFusionContext(body: Record<string, unknown>): FusionContext {
   };
 }
 
-function computePhysicalAdjustments(ctx: FusionContext): {
-  floorAdj: number;
-  ventAdj: number;
-  solarAdj: number;
-} {
-  const floorAdj =
-    ctx.buildingPhysics.floor === "rdc"
-      ? 7
-      : ctx.buildingPhysics.floor === "top"
-      ? 4
-      : -2;
+const CONDENSATION_RISK_LABELS: Record<PsychrometricHumidityResult["condensationRisk"], string> = {
+  faible: "Faible",
+  modere: "Modéré",
+  eleve: "Élevé",
+};
 
-  const ventAdj = ctx.buildingPhysics.ventilation === "cross" ? -6 : 5;
-
-  const orient = ctx.solarOrientation.toLowerCase();
-  const isNorth =
-    (orient.includes("nord") || orient.includes("north")) &&
-    !orient.includes("sud") &&
-    !orient.includes("south");
-  const isSouth = orient.includes("sud") || orient.includes("south");
-  const solarAdj = isNorth ? 6 : isSouth ? -5 : 0;
-
-  return { floorAdj, ventAdj, solarAdj };
+function computeFusionPsychrometrics(ctx: FusionContext): PsychrometricHumidityResult {
+  return computePsychrometricHumidity({
+    avgTemp7d: ctx.weatherBaseline7d.avgTemp7d,
+    avgDewPoint7d: ctx.weatherBaseline7d.avgDewPoint7d,
+    avgHumidity7d: ctx.weatherBaseline7d.avgHumidity7d,
+    floor: ctx.buildingPhysics.floor,
+    ventilation: ctx.buildingPhysics.ventilation,
+    solarOrientation: ctx.solarOrientation,
+  });
 }
 
 function normalizeFrame(raw: string, defaultMime = "image/jpeg"): NormalizedFrame | null {
@@ -302,12 +298,10 @@ function analyzeFrameBytesDeterministic(base64Data: string): FrameMetric {
 function buildDeterministicHotspotFindings(
   metrics: FrameMetric[],
   ctx: FusionContext,
-  humidityRisk: number
+  humidityRisk: number,
+  psychro: PsychrometricHumidityResult
 ): HotspotFinding[] {
   const { floor, ventilation } = ctx.buildingPhysics;
-  const dewSpread = Number(
-    (ctx.weatherBaseline7d.avgTemp7d - ctx.weatherBaseline7d.avgDewPoint7d).toFixed(1)
-  );
 
   return CANONICAL_ZONES.map((zone, canonicalIdx) => {
     const mappedIdx =
@@ -324,9 +318,11 @@ function buildDeterministicHotspotFindings(
     if (zone === "ceiling_corner") {
       if (floor === "top") zoneScore += 9;
       if (ventilation === "mono") zoneScore += 6;
-      if (dewSpread <= 4) zoneScore += 5;
+      if (psychro.condensationRisk === "eleve") zoneScore += 10;
+      else if (psychro.condensationRisk === "modere") zoneScore += 4;
     } else if (zone === "window_frame") {
       if (ctx.weatherBaseline7d.maxHumidity7d >= 85) zoneScore += 6;
+      if (psychro.condensationRisk === "eleve") zoneScore += 5;
       if (m.edgeContrast >= 0.55) zoneScore += 6;
     } else if (zone === "baseboard") {
       if (floor === "rdc") zoneScore += 11;
@@ -347,15 +343,15 @@ function buildDeterministicHotspotFindings(
           status,
           note:
             floor === "top"
-              ? "Risque marqué de condensation/pont thermique en angle plafond (dernier étage exposé, zones sombres détectées)."
-              : "Zones sombres suspectes en jonction plafond/mur extérieur — fort risque de condensation et moisissure.",
+              ? `Risque marqué de condensation en angle plafond (marge paroi/rosée ${psychro.dewPointMarginC}°C, dernier étage exposé).`
+              : `Fort risque de condensation en jonction plafond/mur extérieur (marge rosée ${psychro.dewPointMarginC}°C, point de rosée ${psychro.indoorDewPointC}°C).`,
         };
       }
       if (status === "warning") {
         return {
           zone,
           status,
-          note: `Pont thermique à surveiller (écart point de rosée ${dewSpread}°C, ventilation ${
+          note: `Pont thermique à surveiller (marge condensation ${psychro.dewPointMarginC}°C, ventilation ${
             ventilation === "mono" ? "1 façade" : "traversante"
           }).`,
         };
@@ -363,7 +359,7 @@ function buildDeterministicHotspotFindings(
       return {
         zone,
         status,
-        note: "Angle plafond/mur extérieur homogène sans trace visible de condensation.",
+        note: `Angle plafond/mur extérieur homogène sans trace de condensation (marge rosée ${psychro.dewPointMarginC}°C).`,
       };
     }
 
@@ -421,6 +417,7 @@ function buildDeterministicHotspotFindings(
 function buildDeterministicFusionFallback(
   frames: NormalizedFrame[],
   ctx: FusionContext,
+  psychro: PsychrometricHumidityResult,
   clientMetrics?: FrameMetric[]
 ) {
   const count = frames.length;
@@ -451,20 +448,36 @@ function buildDeterministicFusionFallback(
   const avgStain = metrics.reduce((a, m) => a + m.stainRatio, 0) / count;
   const maxEdge = Math.max(...metrics.map((m) => m.edgeContrast));
 
-  const { floorAdj, ventAdj, solarAdj } = computePhysicalAdjustments(ctx);
-  const physicalBaseline =
-    ctx.weatherBaseline7d.avgHumidity7d - 14 + floorAdj + ventAdj + solarAdj;
+  // Weighted fusion: Magnus-Tetens physical indoor RH baseline + visual hotspot evidence
+  const hasClearPathology = maxDark >= 0.22 || avgDark >= 0.14 || avgStain >= 0.16;
+  const isVisuallySpotless =
+    !hasClearPathology && maxDark < 0.12 && avgStain < 0.1 && avgLuma >= 120;
 
-  const lumaAdjustment =
-    avgLuma < 85 ? 10 : avgLuma < 115 ? 5 : avgLuma >= 155 ? -8 : -4;
-  const visualAdjustment = avgDark * 60 + avgStain * 45 + lumaAdjustment;
+  let visualDelta = 0;
+  if (hasClearPathology) {
+    const rawLift =
+      avgDark * 55 +
+      avgStain * 38 +
+      (avgLuma < 90 ? 5 : 0) +
+      (psychro.condensationRisk === "eleve" ? 4 : 0);
+    visualDelta = Math.round(Math.min(18, Math.max(6, rawLift)));
+  } else if (isVisuallySpotless) {
+    visualDelta = avgLuma >= 165 ? -2 : 0;
+  } else {
+    const moderateLift =
+      avgDark * 30 +
+      avgStain * 22 +
+      (avgLuma < 90 ? 4 : avgLuma >= 155 ? -2 : 0);
+    visualDelta = Math.round(Math.min(10, Math.max(-3, moderateLift)));
+  }
 
   const humidityRisk = Math.round(
-    Math.min(95, Math.max(25, physicalBaseline + visualAdjustment))
+    Math.min(95, Math.max(25, psychro.physicalIndoorRh + visualDelta))
   );
-  const humidityRange = buildHumidityRange(humidityRisk, 4);
+  const humidityRange = buildHumidityRange(humidityRisk, isVisuallySpotless ? 3 : 4);
 
-  const moldDetected = maxDark >= 0.22 || humidityRisk >= 72;
+  const moldDetected =
+    maxDark >= 0.22 || (humidityRisk >= 76 && psychro.condensationRisk === "eleve");
   const cracksDetected = maxEdge >= 0.62;
   const wallScore = Math.round(
     Math.max(
@@ -483,7 +496,7 @@ function buildDeterministicFusionFallback(
   if (ctx.hasExplicitPhysics) confidenceScore += 4;
   confidenceScore = Math.min(78, confidenceScore);
 
-  const hotspotFindings = buildDeterministicHotspotFindings(metrics, ctx, humidityRisk);
+  const hotspotFindings = buildDeterministicHotspotFindings(metrics, ctx, humidityRisk, psychro);
 
   const observations =
     ctx.mode === "hotspots"
@@ -512,12 +525,13 @@ function buildDeterministicFusionFallback(
         });
 
   const rangeLabel = `${humidityRange[0]}–${humidityRange[1]}%`;
+  const condLabel = CONDENSATION_RISK_LABELS[psychro.condensationRisk].toLowerCase();
   const visualSummary =
     ctx.mode === "hotspots"
-      ? `Fusion multi-signaux (3 zones critiques + météo 7j ${ctx.weatherBaseline7d.avgHumidity7d}% HR) : humidité intérieure estimée à ${rangeLabel}${
-          moldDetected ? " avec risque élevé de condensation/moisissure" : ""
+      ? `Fusion psychrométrique (3 zones critiques + météo 7j ${ctx.weatherBaseline7d.avgHumidity7d}% HR) : humidité intérieure estimée à ${rangeLabel}, point de rosée ${psychro.indoorDewPointC}°C (marge condensation ${psychro.dewPointMarginC}°C, risque ${condLabel})${
+          moldDetected ? " avec risque élevé de moisissure" : ""
         }${cracksDetected ? " et micro-fissures à surveiller" : ""}.`
-      : `Analyse murale calibrée (${count} vues, météo 7j ${ctx.weatherBaseline7d.avgHumidity7d}% HR) : humidité estimée à ${rangeLabel}${
+      : `Analyse psychrométrique calibrée (${count} vues, météo 7j ${ctx.weatherBaseline7d.avgHumidity7d}% HR) : humidité estimée à ${rangeLabel} (marge condensation ${psychro.dewPointMarginC}°C)${
           moldDetected ? " avec zones sombres suspectes" : ""
         }${cracksDetected ? " et micro-fissures détectées" : ""}.`;
 
@@ -536,6 +550,9 @@ function buildDeterministicFusionFallback(
     hotspotFindings,
     buildingPhysics: ctx.buildingPhysics,
     weatherBaseline7d: ctx.weatherBaseline7d,
+    indoorDewPointC: psychro.indoorDewPointC,
+    dewPointMarginC: psychro.dewPointMarginC,
+    condensationRisk: psychro.condensationRisk,
     usedAI: false,
     engine: "oms-fallback" as const,
   };
@@ -601,16 +618,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const fallback = buildDeterministicFusionFallback(frames, ctx, clientMetrics);
+    const psychro = computeFusionPsychrometrics(ctx);
+    const fallback = buildDeterministicFusionFallback(frames, ctx, psychro, clientMetrics);
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(fallback);
     }
 
-    const { floorAdj, ventAdj, solarAdj } = computePhysicalAdjustments(ctx);
     const dewSpread = Number(
       (ctx.weatherBaseline7d.avgTemp7d - ctx.weatherBaseline7d.avgDewPoint7d).toFixed(1)
     );
+    const condensationLabel = CONDENSATION_RISK_LABELS[psychro.condensationRisk];
 
     const frameGuide =
       ctx.mode === "hotspots"
@@ -622,17 +640,20 @@ export async function POST(req: Request) {
             .join("\n")
         : `- ${frames.length} vue(s) issues d'un balayage 360° de la pièce.`;
 
-    const prompt = `Tu es un ingénieur expert en pathologie du bâtiment, hygrométrie intérieure et diagnostic immobilier à Casablanca (normes OMS).
-Réalise une FUSION MULTI-SIGNAUX combinant les photos fournies ET le contexte physique/météo réel ci-dessous :
+    const prompt = `Tu es un ingénieur expert en pathologie du bâtiment, psychrométrie, hygrométrie intérieure et diagnostic immobilier au Maroc (normes OMS).
+Réalise une FUSION MULTI-SIGNAUX combinant les photos fournies ET le modèle psychrométrique physique (Magnus-Tetens) ci-dessous :
 
 1. CONTEXTE MÉTÉO HYPER-LOCAL (7 DERNIERS JOURS — OPEN-METEO) :
 - Humidité relative extérieure moyenne 7j : ${ctx.weatherBaseline7d.avgHumidity7d}% (pic 7j : ${ctx.weatherBaseline7d.maxHumidity7d}%)
-- Point de rosée moyen 7j : ${ctx.weatherBaseline7d.avgDewPoint7d}°C pour une température moyenne de ${ctx.weatherBaseline7d.avgTemp7d}°C (écart rosée : ${dewSpread}°C)
+- Point de rosée extérieur moyen 7j : ${ctx.weatherBaseline7d.avgDewPoint7d}°C pour une température moyenne de ${ctx.weatherBaseline7d.avgTemp7d}°C (écart rosée : ${dewSpread}°C)
 
-2. PHYSIQUE DU BÂTIMENT & ORIENTATION SOLAIRE :
-- Niveau : ${FLOOR_LABELS[ctx.buildingPhysics.floor]} (facteur physique : ${floorAdj >= 0 ? `+${floorAdj}` : floorAdj}%)
-- Ventilation : ${VENTILATION_LABELS[ctx.buildingPhysics.ventilation]} (facteur physique : ${ventAdj >= 0 ? `+${ventAdj}` : ventAdj}%)
-- Orientation solaire : ${ctx.solarOrientation} (facteur physique : ${solarAdj >= 0 ? `+${solarAdj}` : solarAdj}%)
+2. MODÈLE PSYCHROMÉTRIQUE PHYSIQUE (MAGNUS-TETENS + BÂTI) :
+- Niveau : ${FLOOR_LABELS[ctx.buildingPhysics.floor]}
+- Ventilation : ${VENTILATION_LABELS[ctx.buildingPhysics.ventilation]}
+- Orientation solaire : ${ctx.solarOrientation}
+- Humidité relative intérieure physique calculée (physicalIndoorRh) : ${psychro.physicalIndoorRh}%
+- Point de rosée intérieur estimé (indoorDewPointC) : ${psychro.indoorDewPointC}°C
+- Marge de condensation sur paroi extérieure froide (dewPointMarginC = T_paroi - T_rosée) : ${psychro.dewPointMarginC}°C → Risque condensation : ${condensationLabel} ("${psychro.condensationRisk}")
 
 3. PHOTOS À INSPECTER (${ctx.mode === "hotspots" ? "MODE 3 HOTSPOTS CIBLÉS" : "MODE BALAYAGE 360°"}) :
 ${frameGuide}
@@ -644,9 +665,12 @@ RECHERCHE ACTIVEMENT SUR CHAQUE PHOTO :
 - Moisissures (taches noires, vertes, grises ou jaunâtres) dans les angles plafond, cadres de fenêtres ou plinthes
 - Fissures ou micro-fissures d'enduit
 
-CALIBRATION STRICTE :
-- "humidityRisk" (entier 0–100) : risque d'humidité intérieure calibré par les preuves visuelles ET la physique/météo 7j. Ne renvoie JAMAIS < 20 si une tache, auréole, cloque, salpêtre ou moisissure est visible ou mentionnée.
-- "humidityRange" : intervalle réaliste [min, max] avec un écart de 5 à 8 points encadrant "humidityRisk" (borné entre 25 et 95).
+CALIBRATION PSYCHROMÉTRIQUE STRICTE :
+- Ancre "humidityRisk" (entier 0–100) autour de physicalIndoorRh (${psychro.physicalIndoorRh}%) :
+  * Si les murs sont visuellement impeccables sans défaut, reste proche de ${psychro.physicalIndoorRh}% avec un intervalle resserré (±3 à ±4 points).
+  * Si une pathologie visuelle (moisissure, cloque, salpêtre, auréole) est clairement visible, élève "humidityRisk" en conséquence au-dessus de la base physique.
+  * Ne renvoie JAMAIS < 20 si une tache, auréole, cloque, salpêtre ou moisissure est visible ou mentionnée.
+- "humidityRange" : intervalle réaliste [min, max] (écart de 6 à 8 points) encadrant "humidityRisk" (borné entre 25 et 95).
 - "confidenceScore" (entier 0–100) : indice de confiance scientifique (typiquement 84 à 92 si 3 hotspots + météo 7j + physique sont présents).
 - "wallScore" (entier 0–100) : inversement cohérent avec les défauts détectés.
 - "hotspotFindings" : tableau EXACTEMENT de 3 verdicts couvrant "ceiling_corner", "window_frame" et "baseboard", chacun avec status ("clean" | "warning" | "high_risk") et une note technique concise en français.
@@ -655,13 +679,13 @@ Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exac
 {
   "coverageDeg": ${ctx.mode === "hotspots" ? 270 : frames.length > 1 ? 360 : 90},
   "framesAnalyzed": ${frames.length},
-  "humidityRisk": 58,
-  "humidityRange": [54, 62],
+  "humidityRisk": ${psychro.physicalIndoorRh},
+  "humidityRange": [${Math.max(25, psychro.physicalIndoorRh - 3)}, ${Math.min(95, psychro.physicalIndoorRh + 4)}],
   "confidenceScore": 88,
   "moldDetected": false,
   "cracksDetected": false,
   "wallScore": 64,
-  "visualSummary": "1 à 2 phrases techniques concises en français fusionnant constats visuels, météo 7j et physique du logement.",
+  "visualSummary": "1 à 2 phrases techniques concises en français fusionnant constats visuels, psychrométrie (point de rosée / marge de condensation) et physique du logement.",
   "observations": [
     "Observation concrète en français par photo (max ${frames.length} entrées)"
   ],
@@ -732,8 +756,9 @@ Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exac
       fallback.hotspotFindings
     );
 
-    // Anti-collapse safeguards: never allow humidityRisk < 20 if defects or mold are mentioned
+    // Weighted psychrometric + visual fusion & anti-collapse safeguards
     const hasHighRiskHotspot = hotspotFindings.some((f) => f.status === "high_risk");
+    const hasWarningHotspot = hotspotFindings.some((f) => f.status === "warning");
     const combinedText = `${summaryText} ${observations.join(" ")} ${hotspotFindings
       .map((f) => f.note)
       .join(" ")}`.toLowerCase();
@@ -743,16 +768,34 @@ Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exac
       /(moisiss|salp[êe]tr|infiltr|cloqu|[ée]caill|aur[ée]ol|tache|humidit[ée]\s+(visible|marqu|[ée]lev|mod[ée]r))/i.test(
         combinedText
       );
-    if (moldDetected && humidityRisk < 55) {
-      humidityRisk = Math.max(humidityRisk, 62);
-    } else if (mentionsDefect && humidityRisk < 20) {
-      humidityRisk = Math.max(28, Math.min(68, fallback.humidityRisk));
+
+    if (moldDetected) {
+      humidityRisk = Math.max(
+        62,
+        Math.round(Math.max(humidityRisk, psychro.physicalIndoorRh * 0.45 + humidityRisk * 0.55 + 6))
+      );
+    } else if (mentionsDefect) {
+      if (humidityRisk < 20) {
+        humidityRisk = Math.max(28, Math.min(72, fallback.humidityRisk));
+      } else {
+        humidityRisk = Math.max(
+          humidityRisk,
+          Math.round(psychro.physicalIndoorRh * 0.4 + humidityRisk * 0.6)
+        );
+      }
+    } else if (!hasWarningHotspot) {
+      // Visually spotless walls: anchor tightly around psychrometric physicalIndoorRh
+      humidityRisk = Math.round(psychro.physicalIndoorRh * 0.6 + humidityRisk * 0.4);
+    } else {
+      humidityRisk = Math.round(psychro.physicalIndoorRh * 0.5 + humidityRisk * 0.5);
     }
 
-    const humidityRange = normalizeHumidityRange(
-      parsed.humidityRange ?? parsed.humidity_range,
-      humidityRisk
-    );
+    humidityRisk = Math.round(Math.min(95, Math.max(25, humidityRisk)));
+
+    const visuallySpotless = !moldDetected && !mentionsDefect && !hasWarningHotspot;
+    const humidityRange = visuallySpotless
+      ? buildHumidityRange(humidityRisk, 3)
+      : normalizeHumidityRange(parsed.humidityRange ?? parsed.humidity_range, humidityRisk);
 
     const hasFullFusion =
       ctx.mode === "hotspots" && frames.length >= 3 && ctx.hasExplicitWeather;
@@ -805,12 +848,18 @@ Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exac
       hotspotFindings,
       buildingPhysics: ctx.buildingPhysics,
       weatherBaseline7d: ctx.weatherBaseline7d,
+      indoorDewPointC: psychro.indoorDewPointC,
+      dewPointMarginC: psychro.dewPointMarginC,
+      condensationRisk: psychro.condensationRisk,
       usedAI: true,
       engine: "gemini",
     });
   } catch {
     if (frames.length > 0) {
-      return NextResponse.json(buildDeterministicFusionFallback(frames, ctx, clientMetrics));
+      const psychro = computeFusionPsychrometrics(ctx);
+      return NextResponse.json(
+        buildDeterministicFusionFallback(frames, ctx, psychro, clientMetrics)
+      );
     }
     return NextResponse.json({ error: "Erreur lors de l'analyse murale." }, { status: 500 });
   }

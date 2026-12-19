@@ -5,6 +5,11 @@ import { Volume2, Loader2, Hand, Mic, Check } from "lucide-react";
 import { AcousticAnalysis } from "@/lib/types";
 import { triggerHaptic } from "@/lib/haptics";
 import {
+  computeAcousticStats,
+  computeAWeightedDba,
+  estimateRt60Ms,
+} from "@/lib/physics";
+import {
   OrbitPopIcon,
   ScanHeroPill,
   ScanSensorOrb,
@@ -148,12 +153,12 @@ export default function AcousticLab({ result, onComplete }: Props) {
     setClapDetected(false);
     smoothedDbRef.current = 34;
 
-    const dbSamples: number[] = [];
-    let peakDb = 25;
+    const ambientSamplesDba: number[] = [];
+    const clapEnvelope: { tMs: number; db: number }[] = [];
+    let peakDb = 24;
+    let ambientBaselineLeq = 42;
     let clapTime: number | null = null;
-    let decayMs = 260;
     let inClapPhase = false;
-    let decayCaptured = false;
     let clapSuccessHapticFired = false;
 
     try {
@@ -183,14 +188,19 @@ export default function AcousticLab({ result, onComplete }: Props) {
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
-      analyser.smoothingTimeConstant = 0.6;
+      // Low smoothing keeps FFT energy decay crisp for RT60 linear regression
+      analyser.smoothingTimeConstant = 0.25;
       source.connect(analyser);
 
-      const useFloat = typeof analyser.getFloatTimeDomainData === "function";
+      const useFloatTime = typeof analyser.getFloatTimeDomainData === "function";
+      const useFloatFreq = typeof analyser.getFloatFrequencyData === "function";
       const floatBuf = new Float32Array(analyser.fftSize);
       const byteBuf = new Uint8Array(analyser.fftSize);
+      const floatFreqBuf = new Float32Array(analyser.frequencyBinCount);
       const freqBuf = new Uint8Array(analyser.frequencyBinCount);
+      const sampleRate = ctx.sampleRate || 48000;
       const start = performance.now();
+      const ambientDurationMs = 2800;
       const totalDuration = 5500;
 
       const draw = () => {
@@ -199,13 +209,14 @@ export default function AcousticLab({ result, onComplete }: Props) {
         const now = performance.now();
         const elapsed = now - start;
 
-        if (elapsed > 2800 && !inClapPhase) {
+        if (elapsed > ambientDurationMs && !inClapPhase) {
           inClapPhase = true;
+          ambientBaselineLeq = computeAcousticStats(ambientSamplesDba).leqDb;
           setPhase("clap");
         }
 
         let sumSquares = 0;
-        if (useFloat) {
+        if (useFloatTime) {
           analyser.getFloatTimeDomainData(floatBuf);
           for (let i = 0; i < floatBuf.length; i++) {
             const sample = floatBuf[i];
@@ -219,42 +230,45 @@ export default function AcousticLab({ result, onComplete }: Props) {
             sumSquares += sample * sample;
           }
         }
+
         analyser.getByteFrequencyData(freqBuf);
 
-        const rms = Math.sqrt(sumSquares / floatBuf.length);
-        const dbfs = 20 * Math.log10(Math.max(rms, 1e-6));
-        const instantDb = clamp(Math.round(dbfs + 100), 25, 110);
+        let instantDba: number;
+        if (useFloatFreq) {
+          analyser.getFloatFrequencyData(floatFreqBuf);
+          instantDba = computeAWeightedDba(floatFreqBuf, sampleRate);
+        } else {
+          const rms = Math.sqrt(sumSquares / floatBuf.length);
+          const dbfs = 20 * Math.log10(Math.max(rms, 1e-6));
+          instantDba = clamp(Math.round((dbfs + 102) * 10) / 10, 24, 108);
+        }
 
         // Smooth slightly for readability while preserving fast peaks
         smoothedDbRef.current =
-          instantDb > smoothedDbRef.current
-            ? smoothedDbRef.current * 0.35 + instantDb * 0.65
-            : smoothedDbRef.current * 0.72 + instantDb * 0.28;
+          instantDba > smoothedDbRef.current
+            ? smoothedDbRef.current * 0.35 + instantDba * 0.65
+            : smoothedDbRef.current * 0.72 + instantDba * 0.28;
 
-        const displayDb = clamp(Math.round(smoothedDbRef.current), 25, 110);
+        const displayDb = clamp(Math.round(smoothedDbRef.current), 24, 108);
         setLiveDb(displayDb);
 
-        if (elapsed <= 2800) {
-          dbSamples.push(instantDb);
+        if (elapsed <= ambientDurationMs) {
+          ambientSamplesDba.push(instantDba);
         } else {
-          const baseline = dbSamples.length
-            ? dbSamples.reduce((a, b) => a + b, 0) / dbSamples.length
-            : 45;
+          clapEnvelope.push({ tMs: elapsed, db: instantDba });
 
-          if (!clapTime && instantDb > baseline + 12) {
+          if (!clapTime && instantDba >= ambientBaselineLeq + 12) {
             clapTime = now;
             setClapDetected(true);
             triggerHaptic("tap");
-          } else if (clapTime && !decayCaptured && instantDb <= baseline + 5) {
-            decayMs = clamp(Math.round((now - clapTime) * 1.4), 130, 580);
-            decayCaptured = true;
-            if (!clapSuccessHapticFired) {
-              clapSuccessHapticFired = true;
-              triggerHaptic("success");
-            }
+          } else if (clapTime && !clapSuccessHapticFired && instantDba <= ambientBaselineLeq + 5) {
+            clapSuccessHapticFired = true;
+            triggerHaptic("success");
           }
         }
-        if (instantDb > peakDb) peakDb = instantDb;
+
+        const roundedInstant = Math.round(instantDba);
+        if (roundedInstant > peakDb) peakDb = roundedInstant;
 
         const canvas = canvasRef.current;
         if (canvas) {
@@ -354,26 +368,31 @@ export default function AcousticLab({ result, onComplete }: Props) {
           rafRef.current = requestAnimationFrame(draw);
         } else {
           cleanupAudio();
-          if (clapTime && !clapSuccessHapticFired) {
+
+          const { leqDb, l90Db } = computeAcousticStats(ambientSamplesDba);
+          const rt60 = estimateRt60Ms(clapEnvelope, leqDb);
+
+          if ((rt60.clapDetected || clapTime) && !clapSuccessHapticFired) {
             clapSuccessHapticFired = true;
             triggerHaptic("success");
           }
 
-          const avgDb = Math.round(
-            dbSamples.reduce((a, b) => a + b, 0) / Math.max(1, dbSamples.length)
-          );
           const isolationGrade: AcousticAnalysis["isolationGrade"] =
-            avgDb < 46 && decayMs < 270 ? "Excellente" : avgDb < 60 ? "Moyenne" : "Faible";
+            leqDb < 46 && rt60.echoMs < 350 ? "Excellente" : leqDb < 60 ? "Moyenne" : "Faible";
           const acousticScore = clamp(
-            Math.round(122 - avgDb * 1.15 - (decayMs - 180) * 0.04),
+            Math.round(122 - leqDb * 1.15 - Math.max(0, rt60.echoMs - 240) * 0.03),
             12,
             96
           );
 
           onComplete({
-            ambientDb: avgDb,
-            peakDb,
-            echoMs: decayMs,
+            ambientDb: leqDb,
+            leqDb,
+            l90Db,
+            weighting: "dBA",
+            peakDb: Math.max(peakDb, leqDb),
+            echoMs: rt60.echoMs,
+            clapDetected: rt60.clapDetected,
             isolationGrade,
             acousticScore,
           });
@@ -391,32 +410,33 @@ export default function AcousticLab({ result, onComplete }: Props) {
     }
   };
 
-  const meterPercent = clamp(Math.round(((running ? liveDb : result?.ambientDb ?? 25) - 25) / 0.85), 0, 100);
-  const activeDb = running ? liveDb : result?.ambientDb ?? 0;
+  const shownDb = running ? liveDb : result?.leqDb ?? result?.ambientDb;
+  const meterPercent = clamp(Math.round(((shownDb ?? 24) - 24) / 0.84), 0, 100);
+  const activeDb = shownDb ?? 0;
   const meterColor = activeDb > 62 ? "bg-[#EF4444]" : activeDb > 48 ? "bg-amber-400" : "bg-[#10B981]";
 
   return (
     <div className="flex flex-col items-center gap-5">
-      {/* Live dB Hero */}
+      {/* Live dBA Hero */}
       <StepChrome delay={0.03} className="text-center">
         <div className="tabular-nums text-[48px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
-          {running ? liveDb : result?.ambientDb ?? "--"}{" "}
-          <span className="text-xl font-medium text-[#7B8796] dark:text-white/50">dB</span>
+          {shownDb ?? "--"}{" "}
+          <span className="text-xl font-medium text-[#7B8796] dark:text-white/50">dBA</span>
         </div>
         <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#5D6A7B] dark:text-white/60">
           {phase === "ambient" && (
             <>
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
-              <span>Silence — mesure ambiante</span>
+              <span>Silence — mesure Leq / L90 (dBA)</span>
             </>
           )}
           {phase === "clap" && (
             <span className="inline-flex items-center gap-1.5 font-medium text-[#465568] dark:text-white">
               <Hand className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>{clapDetected ? "Écho capté" : "Tapez dans vos mains"}</span>
+              <span>{clapDetected ? "Écho RT60 capté" : "Tapez dans vos mains"}</span>
             </span>
           )}
-          {phase === "idle" && <span>Seuil OMS nuit &lt; 45 dB</span>}
+          {phase === "idle" && <span>Seuil OMS nuit &lt; 45 dBA · Pondération A</span>}
         </div>
       </StepChrome>
 
@@ -482,26 +502,38 @@ export default function AcousticLab({ result, onComplete }: Props) {
         <p className="text-center text-xs text-[#5D6A7B] dark:text-white/60">{micError}</p>
       )}
 
-      {/* 3-Column Borderless Results */}
+      {/* Clean 4-Metric Result Strip: Leq (OMS), L90 (fond calme), RT60, Isolation */}
       {result && (
-        <StepChrome delay={0.04} className="grid w-full grid-cols-3 pt-1 text-center">
+        <StepChrome delay={0.04} className="grid w-full grid-cols-4 gap-1.5 pt-1 text-center">
           <div>
-            <div className="text-lg font-semibold text-[#465568] dark:text-white">
-              {result.ambientDb} dB
+            <div className="tabular-nums text-[15px] font-semibold text-[#465568] dark:text-white">
+              {result.leqDb ?? result.ambientDb} dBA
             </div>
-            <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Ambiant</div>
+            <div className="mt-0.5 text-[10px] text-[#5D6A7B] dark:text-white/45">
+              Leq (OMS)
+            </div>
           </div>
           <div>
-            <div className="text-lg font-semibold text-[#465568] dark:text-white">
+            <div className="tabular-nums text-[15px] font-semibold text-[#465568] dark:text-white">
+              {result.l90Db ?? Math.max(24, result.ambientDb - 4)} dBA
+            </div>
+            <div className="mt-0.5 text-[10px] text-[#5D6A7B] dark:text-white/45">
+              L90 (fond)
+            </div>
+          </div>
+          <div>
+            <div className="tabular-nums text-[15px] font-semibold text-[#465568] dark:text-white">
               {result.echoMs} ms
             </div>
-            <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Écho</div>
+            <div className="mt-0.5 text-[10px] text-[#5D6A7B] dark:text-white/45">
+              {result.clapDetected === false ? "RT60 est." : "RT60"}
+            </div>
           </div>
           <div>
-            <div className="text-lg font-semibold text-[#465568] dark:text-white">
+            <div className="truncate text-[15px] font-semibold text-[#465568] dark:text-white">
               {result.isolationGrade}
             </div>
-            <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Isolation</div>
+            <div className="mt-0.5 text-[10px] text-[#5D6A7B] dark:text-white/45">Isolation</div>
           </div>
         </StepChrome>
       )}

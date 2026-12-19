@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Compass, Sun, Wind } from "lucide-react";
-import { azimuthToOrientation } from "@/lib/types";
+import type { AirQualityData, FloorLevel } from "@/lib/types";
+import { computeSolarExposure } from "@/lib/physics";
 import { triggerHaptic } from "@/lib/haptics";
 import {
   OrbitPopIcon,
@@ -15,6 +16,10 @@ interface Props {
   azimuth: number;
   windKmh: number;
   outdoorHumidity: number;
+  lat?: number;
+  sunshineRatio?: number;
+  floor?: FloorLevel;
+  airQuality?: AirQualityData | null;
   onChangeAzimuth: (val: number) => void;
 }
 
@@ -71,6 +76,19 @@ function getSolarExposureInfo(cardinal: CardinalFr): {
   };
 }
 
+function getAqiDotClass(grade: AirQualityData["grade"]): string {
+  switch (grade) {
+    case "Bon":
+      return "bg-[#10B981]";
+    case "Moyen":
+      return "bg-[#F59E0B]";
+    case "Dégradé":
+      return "bg-orange-500";
+    case "Mauvais":
+      return "bg-[#EF4444]";
+  }
+}
+
 function getScreenOrientationAngle(): number {
   if (typeof window === "undefined") return 0;
   if (typeof window.screen?.orientation?.angle === "number") {
@@ -80,7 +98,16 @@ function getScreenOrientationAngle(): number {
   return typeof legacyAngle === "number" ? legacyAngle : 0;
 }
 
-export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChangeAzimuth }: Props) {
+export default function SolarRadar({
+  azimuth,
+  windKmh,
+  outdoorHumidity,
+  lat,
+  sunshineRatio,
+  floor,
+  airQuality,
+  onChangeAzimuth,
+}: Props) {
   const [sensorStatus, setSensorStatus] = useState<SensorStatus>("checking");
   const [sensorError, setSensorError] = useState<string | null>(null);
 
@@ -245,12 +272,20 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
     wasInSouthZoneRef.current = isInOptimalSouth;
   }, [isInOptimalSouth]);
 
-  const info = azimuthToOrientation(normalizedAzimuth);
+  const solarExposure = computeSolarExposure({
+    lat: lat ?? 33.57,
+    azimuthDeg: normalizedAzimuth,
+    sunshineRatio,
+    floor,
+  });
   const cardinalLabel = azimuthToCardinalFr(normalizedAzimuth);
   const exposure = getSolarExposureInfo(cardinalLabel);
   const windPenalty = windKmh > 22 ? 10 : windKmh > 16 ? 5 : 0;
   const humPenalty = outdoorHumidity > 78 ? 8 : 0;
-  const liveSolarScore = Math.max(20, Math.min(98, info.baseSolarScore - windPenalty - humPenalty));
+  const liveSolarScore = Math.max(
+    20,
+    Math.min(98, solarExposure.baseSolarScore - windPenalty - humPenalty)
+  );
 
   const rad = ((normalizedAzimuth - 90) * Math.PI) / 180;
   const cx = 120;
@@ -348,9 +383,9 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
           initialRotate={-18}
           className="pointer-events-none absolute -left-2.5 -top-2.5 z-20"
         >
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-600 shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-amber-300 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
+          <span className="tabular-nums inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-600 shadow-[0_8px_18px_rgba(70,85,104,0.14)] backdrop-blur-xl dark:border-white/[0.16] dark:bg-[#171E28]/95 dark:text-amber-300 dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
             <Sun className="h-3 w-3" strokeWidth={2} />
-            <span>{info.sunHoursWinter}h</span>
+            <span>{solarExposure.sunHoursWinter}h/j</span>
           </span>
         </OrbitPopIcon>
 
@@ -522,22 +557,48 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
         </StepChrome>
       )}
 
+      {/* Subtle Astronomical Summer & Live AQI Chips */}
+      <StepChrome
+        delay={0.105}
+        className="flex flex-wrap items-center justify-center gap-1.5"
+      >
+        <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#465568] shadow-[0_2px_8px_rgba(70,85,104,0.06)] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-slate-200 dark:shadow-none">
+          <Sun className="h-3 w-3 text-amber-500 dark:text-amber-300" strokeWidth={2} />
+          <span>Été {solarExposure.sunHoursSummer}h/j</span>
+        </span>
+        {airQuality && (
+          <span
+            title={`PM2.5 ${airQuality.pm25} µg/m³ · NO₂ ${airQuality.no2} µg/m³`}
+            className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#465568] shadow-[0_2px_8px_rgba(70,85,104,0.06)] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-slate-200 dark:shadow-none"
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${getAqiDotClass(airQuality.grade)}`} />
+            <span>
+              AQI {airQuality.euAqi} · {airQuality.grade}
+            </span>
+          </span>
+        )}
+      </StepChrome>
+
       {/* 3-Column Borderless Solar Metrics */}
-      <StepChrome delay={0.11} className="grid w-full grid-cols-3 pt-1 text-center">
+      <StepChrome delay={0.11} className="grid w-full grid-cols-3 pt-0.5 text-center">
         <div>
-          <div className="text-lg font-semibold text-[#465568] dark:text-white">
-            {info.sunHoursWinter}h/j
+          <div className="tabular-nums text-lg font-semibold text-[#465568] dark:text-white">
+            {solarExposure.sunHoursWinter}h/j
           </div>
-          <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Soleil hiver</div>
+          <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">
+            Direct hiver
+          </div>
         </div>
         <div>
-          <div className="text-lg font-semibold text-[#465568] dark:text-white">
+          <div className="tabular-nums text-lg font-semibold text-[#465568] dark:text-white">
             {windKmh} km/h
           </div>
           <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Vent</div>
         </div>
         <div>
-          <div className="text-lg font-semibold text-[#465568] dark:text-white">{liveSolarScore}</div>
+          <div className="tabular-nums text-lg font-semibold text-[#465568] dark:text-white">
+            {liveSolarScore}
+          </div>
           <div className="mt-0.5 text-[11px] text-[#5D6A7B] dark:text-white/45">Score /100</div>
         </div>
       </StepChrome>

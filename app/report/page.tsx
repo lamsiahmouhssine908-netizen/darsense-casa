@@ -426,22 +426,31 @@ function ReportContent() {
           caretClass: "border-t-[#465568]",
         };
 
+  const acousticUnit = effAcoustic.weighting === "dBA" ? " dBA" : " dB";
+  const acousticDisplayVal = effAcoustic.leqDb ?? effAcoustic.ambientDb;
+
   const bentoMetrics = [
     {
       key: "solar",
       label: "Soleil",
       value: `${scan.solar.solarScore}`,
       unit: "/100",
-      sub: `${scan.solar.sunHoursWinter}h hiver`,
+      sub:
+        typeof scan.solar.sunHoursSummer === "number"
+          ? `${scan.solar.sunHoursWinter}h hiv · ${scan.solar.sunHoursSummer}h été`
+          : `${scan.solar.sunHoursWinter}h hiver`,
       score: scan.solar.solarScore,
       icon: Sun,
     },
     {
       key: "acoustic",
       label: "Son",
-      value: `${effAcoustic.ambientDb}`,
-      unit: " dB",
-      sub: effAcoustic.isolationGrade,
+      value: `${acousticDisplayVal}`,
+      unit: acousticUnit,
+      sub:
+        typeof effAcoustic.l90Db === "number"
+          ? `Fond L90 ${effAcoustic.l90Db} dBA`
+          : effAcoustic.isolationGrade,
       score: effAcoustic.acousticScore,
       icon: Volume2,
     },
@@ -457,9 +466,12 @@ function ReportContent() {
     {
       key: "network",
       label: "Réseau",
-      value: `${Math.round(scan.network.downloadMbps)}`,
+      value: `${scan.network.downloadMbps}`,
       unit: " Mbps",
-      sub: scan.network.effectiveType,
+      sub:
+        typeof scan.network.jitterMs === "number"
+          ? `Ping ${scan.network.pingMs} / Jitter ${scan.network.jitterMs} ms`
+          : `Ping ${scan.network.pingMs} ms · ${scan.network.effectiveType}`,
       score: scan.network.networkScore,
       icon: Wifi,
     },
@@ -751,6 +763,56 @@ function ReportContent() {
               })}
             </div>
 
+            {/* Compact Precision Telemetry Strip (Air Quality AQI/PM2.5, Seasonal Sun, Quiet Floor L90) */}
+            {(scan.solar.airQuality ||
+              typeof scan.solar.sunHoursSummer === "number" ||
+              typeof effAcoustic.l90Db === "number") && (
+              <div className="flex flex-wrap gap-1.5">
+                {scan.solar.airQuality && (
+                  <span
+                    title={`NO₂ : ${scan.solar.airQuality.no2} µg/m³`}
+                    className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[11px] font-medium text-[#465568] shadow-[0_2px_10px_rgba(70,85,104,0.05)] dark:border-white/[0.12] dark:bg-[#171E28]/85 dark:text-slate-200 dark:shadow-none"
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        scan.solar.airQuality.grade === "Bon"
+                          ? "bg-[#10B981]"
+                          : scan.solar.airQuality.grade === "Moyen"
+                          ? "bg-[#F59E0B]"
+                          : scan.solar.airQuality.grade === "Dégradé"
+                          ? "bg-orange-500"
+                          : "bg-[#EF4444]"
+                      }`}
+                    />
+                    <span>
+                      Qualité de l&apos;air : AQI {scan.solar.airQuality.euAqi} (
+                      {scan.solar.airQuality.grade}) · PM2.5 {scan.solar.airQuality.pm25} µg/m³
+                    </span>
+                  </span>
+                )}
+                {typeof scan.solar.sunHoursSummer === "number" && (
+                  <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[11px] font-medium text-[#465568] shadow-[0_2px_10px_rgba(70,85,104,0.05)] dark:border-white/[0.12] dark:bg-[#171E28]/85 dark:text-slate-200 dark:shadow-none">
+                    <Sun className="h-3 w-3 text-amber-500 dark:text-amber-300" strokeWidth={2} />
+                    <span>
+                      Soleil : {scan.solar.sunHoursWinter}h/j hiver · {scan.solar.sunHoursSummer}h/j
+                      été
+                      {typeof scan.solar.sunshineRatioPct === "number"
+                        ? ` (${scan.solar.sunshineRatioPct}%)`
+                        : ""}
+                    </span>
+                  </span>
+                )}
+                {typeof effAcoustic.l90Db === "number" && (
+                  <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[11px] font-medium text-[#465568] shadow-[0_2px_10px_rgba(70,85,104,0.05)] dark:border-white/[0.12] dark:bg-[#171E28]/85 dark:text-slate-200 dark:shadow-none">
+                    <Volume2 className="h-3 w-3 text-[#465568] dark:text-slate-300" strokeWidth={2} />
+                    <span>
+                      Fond L90 : {effAcoustic.l90Db} dBA · RT60 {effAcoustic.echoMs} ms
+                    </span>
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Diagnostic Humidité Multi-Signaux + Interactive OMS Humidity Comfort Scale (0–100%) */}
             <div className="print-card space-y-4 rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -885,9 +947,51 @@ function ReportContent() {
                 </div>
               )}
 
-              {/* Physical Calibration Context Chips */}
-              {(scan.wall.weatherBaseline7d || scan.wall.buildingPhysics) && (
+              {/* Physical Calibration & Psychrometric Context Chips */}
+              {(scan.wall.weatherBaseline7d ||
+                scan.wall.buildingPhysics ||
+                typeof scan.wall.dewPointMarginC === "number" ||
+                typeof scan.wall.indoorDewPointC === "number") && (
                 <div className="flex flex-wrap gap-1.5">
+                  {typeof scan.wall.dewPointMarginC === "number" && (
+                    <span
+                      className={`tabular-nums inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                        scan.wall.condensationRisk === "eleve"
+                          ? "border-[#EF4444]/30 bg-[#EF4444]/10 text-[#DC2626] dark:border-[#EF4444]/30 dark:bg-[#EF4444]/15 dark:text-[#F87171]"
+                          : scan.wall.condensationRisk === "modere"
+                          ? "border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#B45309] dark:border-[#F59E0B]/30 dark:bg-[#F59E0B]/15 dark:text-[#FBBF24]"
+                          : "border-[#10B981]/30 bg-[#10B981]/10 text-[#059669] dark:border-[#10B981]/30 dark:bg-[#10B981]/15 dark:text-[#34D399]"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          scan.wall.condensationRisk === "eleve"
+                            ? "bg-[#EF4444]"
+                            : scan.wall.condensationRisk === "modere"
+                            ? "bg-[#F59E0B]"
+                            : "bg-[#10B981]"
+                        }`}
+                      />
+                      <span>
+                        Marge condensation :{" "}
+                        {scan.wall.dewPointMarginC >= 0
+                          ? `+${scan.wall.dewPointMarginC}`
+                          : scan.wall.dewPointMarginC}
+                        °C · Risque{" "}
+                        {scan.wall.condensationRisk === "eleve"
+                          ? "élevé"
+                          : scan.wall.condensationRisk === "modere"
+                          ? "modéré"
+                          : "faible"}
+                      </span>
+                    </span>
+                  )}
+                  {typeof scan.wall.indoorDewPointC === "number" && (
+                    <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-1 text-[11px] font-medium text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-slate-200">
+                      <Droplets className="h-3 w-3 text-[#465568] dark:text-slate-300" strokeWidth={2} />
+                      <span>Point de rosée intérieur : {scan.wall.indoorDewPointC}°C</span>
+                    </span>
+                  )}
                   {scan.wall.weatherBaseline7d && (
                     <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-1 text-[11px] font-medium text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-slate-200">
                       <CloudSun className="h-3 w-3 text-[#10B981]" strokeWidth={2} />
