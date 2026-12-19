@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Volume2, Loader2, Hand, Mic, Check } from "lucide-react";
 import { AcousticAnalysis } from "@/lib/types";
+import { triggerHaptic } from "@/lib/haptics";
 import {
   OrbitPopIcon,
   ScanHeroPill,
@@ -18,6 +19,64 @@ interface Props {
 
 function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
+}
+
+function drawRoundedBar(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + radius, y);
+  c.lineTo(x + w - radius, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + radius);
+  c.lineTo(x + w, y + h);
+  c.lineTo(x, y + h);
+  c.lineTo(x, y + radius);
+  c.quadraticCurveTo(x, y, x + radius, y);
+  c.closePath();
+  c.fill();
+}
+
+function drawOmsThreshold(c: CanvasRenderingContext2D, width: number, height: number, isDark: boolean) {
+  const omsY = Math.round(height * 0.34);
+
+  c.save();
+  c.setLineDash([5, 4]);
+  c.strokeStyle = isDark ? "rgba(245,158,11,0.55)" : "rgba(217,119,6,0.52)";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(0, omsY);
+  c.lineTo(width, omsY);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Crisp "OMS 45 dB" pill label at right edge
+  const label = "OMS 45 dB";
+  c.font = "600 10px ui-sans-serif, system-ui, -apple-system, sans-serif";
+  const textWidth = c.measureText(label).width;
+  const padX = 7;
+  const pillW = textWidth + padX * 2;
+  const pillH = 18;
+  const pillX = width - pillW - 8;
+  const pillY = omsY - pillH - 4;
+
+  c.fillStyle = isDark ? "rgba(15,20,27,0.88)" : "rgba(255,255,255,0.94)";
+  c.strokeStyle = isDark ? "rgba(245,158,11,0.45)" : "rgba(217,119,6,0.4)";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.roundRect(pillX, pillY, pillW, pillH, 9);
+  c.fill();
+  c.stroke();
+
+  c.fillStyle = isDark ? "#FBBF24" : "#B45309";
+  c.textBaseline = "middle";
+  c.fillText(label, pillX + padX, pillY + pillH / 2 + 0.5);
+  c.restore();
 }
 
 export default function AcousticLab({ result, onComplete }: Props) {
@@ -58,8 +117,31 @@ export default function AcousticLab({ result, onComplete }: Props) {
     };
   }, [cleanupAudio]);
 
+  // Draw resting canvas baseline + OMS 45 dB reference threshold whenever idle or theme switches
+  useEffect(() => {
+    if (running) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const c = canvas.getContext("2d");
+    if (!c) return;
+    const isDark = theme === "dark";
+
+    c.fillStyle = isDark ? "#0F141B" : "#F9FAFC";
+    c.fillRect(0, 0, canvas.width, canvas.height);
+
+    c.strokeStyle = isDark ? "rgba(255,255,255,0.08)" : "#CBD5E1";
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(0, canvas.height / 2);
+    c.lineTo(canvas.width, canvas.height / 2);
+    c.stroke();
+
+    drawOmsThreshold(c, canvas.width, canvas.height, isDark);
+  }, [running, theme]);
+
   const startDiagnostic = async () => {
     cleanupAudio();
+    triggerHaptic("tap");
     setMicError(null);
     setRunning(true);
     setPhase("ambient");
@@ -72,6 +154,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
     let decayMs = 260;
     let inClapPhase = false;
     let decayCaptured = false;
+    let clapSuccessHapticFired = false;
 
     try {
       const AudioCtx =
@@ -106,6 +189,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
       const useFloat = typeof analyser.getFloatTimeDomainData === "function";
       const floatBuf = new Float32Array(analyser.fftSize);
       const byteBuf = new Uint8Array(analyser.fftSize);
+      const freqBuf = new Uint8Array(analyser.frequencyBinCount);
       const start = performance.now();
       const totalDuration = 5500;
 
@@ -135,6 +219,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
             sumSquares += sample * sample;
           }
         }
+        analyser.getByteFrequencyData(freqBuf);
 
         const rms = Math.sqrt(sumSquares / floatBuf.length);
         const dbfs = 20 * Math.log10(Math.max(rms, 1e-6));
@@ -159,9 +244,14 @@ export default function AcousticLab({ result, onComplete }: Props) {
           if (!clapTime && instantDb > baseline + 12) {
             clapTime = now;
             setClapDetected(true);
+            triggerHaptic("tap");
           } else if (clapTime && !decayCaptured && instantDb <= baseline + 5) {
             decayMs = clamp(Math.round((now - clapTime) * 1.4), 130, 580);
             decayCaptured = true;
+            if (!clapSuccessHapticFired) {
+              clapSuccessHapticFired = true;
+              triggerHaptic("success");
+            }
           }
         }
         if (instantDb > peakDb) peakDb = instantDb;
@@ -170,34 +260,93 @@ export default function AcousticLab({ result, onComplete }: Props) {
         if (canvas) {
           const c = canvas.getContext("2d");
           if (c) {
-            c.fillStyle = isDarkRef.current ? "#0F141B" : "#F9FAFC";
-            c.fillRect(0, 0, canvas.width, canvas.height);
+            const isDark = isDarkRef.current;
+            const w = canvas.width;
+            const h = canvas.height;
+            const midY = h / 2;
 
-            c.strokeStyle = isDarkRef.current ? "rgba(255,255,255,0.08)" : "#CBD5E1";
+            c.fillStyle = isDark ? "#0F141B" : "#F9FAFC";
+            c.fillRect(0, 0, w, h);
+
+            // Active color theme (emerald / amber / red)
+            const waveColor =
+              displayDb > 62 ? "#EF4444" : displayDb > 48 ? "#F59E0B" : "#10B981";
+            const rgb =
+              displayDb > 62
+                ? "239,68,68"
+                : displayDb > 48
+                ? "245,158,11"
+                : "16,185,129";
+
+            // Layer 1: Crisp rounded frequency bars behind waveform
+            const barCount = 36;
+            const barGap = 4;
+            const usableW = w - 16;
+            const barW = Math.max(3, (usableW - barGap * (barCount - 1)) / barCount);
+            const maxBin = Math.min(freqBuf.length - 1, 180);
+            c.fillStyle = `rgba(${rgb},${isDark ? 0.2 : 0.16})`;
+            for (let b = 0; b < barCount; b++) {
+              const binIdx = 2 + Math.floor((b / barCount) * (maxBin - 2));
+              const norm = freqBuf[binIdx] / 255;
+              const barH = Math.max(4, Math.round(norm * (h * 0.72)));
+              const bx = 8 + b * (barW + barGap);
+              const by = h - 4 - barH;
+              drawRoundedBar(c, bx, by, barW, barH, 3);
+            }
+
+            // Center reference line
+            c.strokeStyle = isDark ? "rgba(255,255,255,0.08)" : "#CBD5E1";
             c.lineWidth = 1;
             c.beginPath();
-            c.moveTo(0, canvas.height / 2);
-            c.lineTo(canvas.width, canvas.height / 2);
+            c.moveTo(0, midY);
+            c.lineTo(w, midY);
             c.stroke();
 
-            c.strokeStyle = displayDb > 62 ? "#EF4444" : displayDb > 48 ? "#F59E0B" : "#10B981";
-            c.lineWidth = 2;
-            c.beginPath();
+            // Layer 2: Dashed OMS 45 dB reference threshold line
+            drawOmsThreshold(c, w, h, isDark);
 
+            // Layer 3: Dual-layer waveform with soft vertical gradient fill + crisp stroke
             const step = Math.max(1, Math.floor(floatBuf.length / 280));
             const count = Math.floor(floatBuf.length / step);
-            const slice = canvas.width / Math.max(1, count - 1);
-            const midY = canvas.height / 2;
+            const slice = w / Math.max(1, count - 1);
             const gain = 2.4;
 
+            const points: { x: number; y: number }[] = [];
             for (let j = 0; j < count; j++) {
               const sample = clamp(floatBuf[j * step] * gain, -0.95, 0.95);
-              const x = j * slice;
-              const y = midY + sample * (midY - 6);
-              if (j === 0) c.moveTo(x, y);
-              else c.lineTo(x, y);
+              points.push({
+                x: j * slice,
+                y: midY + sample * (midY - 8),
+              });
             }
-            c.stroke();
+
+            if (points.length > 1) {
+              const grad = c.createLinearGradient(0, 0, 0, h);
+              grad.addColorStop(0, `rgba(${rgb},0.28)`);
+              grad.addColorStop(0.55, `rgba(${rgb},0.12)`);
+              grad.addColorStop(1, `rgba(${rgb},0.0)`);
+
+              c.fillStyle = grad;
+              c.beginPath();
+              c.moveTo(points[0].x, h);
+              for (let j = 0; j < points.length; j++) {
+                c.lineTo(points[j].x, points[j].y);
+              }
+              c.lineTo(points[points.length - 1].x, h);
+              c.closePath();
+              c.fill();
+
+              c.strokeStyle = waveColor;
+              c.lineWidth = 2.2;
+              c.lineJoin = "round";
+              c.lineCap = "round";
+              c.beginPath();
+              c.moveTo(points[0].x, points[0].y);
+              for (let j = 1; j < points.length; j++) {
+                c.lineTo(points[j].x, points[j].y);
+              }
+              c.stroke();
+            }
           }
         }
 
@@ -205,6 +354,10 @@ export default function AcousticLab({ result, onComplete }: Props) {
           rafRef.current = requestAnimationFrame(draw);
         } else {
           cleanupAudio();
+          if (clapTime && !clapSuccessHapticFired) {
+            clapSuccessHapticFired = true;
+            triggerHaptic("success");
+          }
 
           const avgDb = Math.round(
             dbSamples.reduce((a, b) => a + b, 0) / Math.max(1, dbSamples.length)
@@ -246,7 +399,7 @@ export default function AcousticLab({ result, onComplete }: Props) {
     <div className="flex flex-col items-center gap-5">
       {/* Live dB Hero */}
       <StepChrome delay={0.03} className="text-center">
-        <div className="text-[48px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
+        <div className="tabular-nums text-[48px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
           {running ? liveDb : result?.ambientDb ?? "--"}{" "}
           <span className="text-xl font-medium text-[#7B8796] dark:text-white/50">dB</span>
         </div>

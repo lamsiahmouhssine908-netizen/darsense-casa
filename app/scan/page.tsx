@@ -18,9 +18,11 @@ import {
 import {
   AcousticAnalysis,
   azimuthToOrientation,
+  BuildingPhysics,
   NetworkAnalysis,
   SolarAnalysis,
   WallAnalysis,
+  WeatherBaseline7d,
 } from "@/lib/types";
 import { getSavedProfile, saveScanAsync } from "@/lib/storage";
 import SolarRadar from "@/components/SolarRadar";
@@ -44,6 +46,13 @@ import ThemeToggle from "@/components/ThemeToggle";
 import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 
 type GpsStatus = "idle" | "locating" | "locked" | "error";
+
+const DEFAULT_WEATHER_BASELINE_7D: WeatherBaseline7d = {
+  avgHumidity7d: 72,
+  avgDewPoint7d: 14,
+  avgTemp7d: 19,
+  maxHumidity7d: 84,
+};
 
 export default function ScanPage() {
   const router = useRouter();
@@ -71,6 +80,14 @@ export default function ScanPage() {
   const [outdoorHumidity, setOutdoorHumidity] = useState(72);
   const [solarResult, setSolarResult] = useState<SolarAnalysis | null>(null);
 
+  const [buildingPhysics, setBuildingPhysics] = useState<BuildingPhysics>({
+    floor: "middle",
+    ventilation: "mono",
+  });
+  const [weatherBaseline7d, setWeatherBaseline7d] = useState<WeatherBaseline7d>(
+    DEFAULT_WEATHER_BASELINE_7D
+  );
+
   const [acousticResult, setAcousticResult] = useState<AcousticAnalysis | null>(null);
 
   const [wallResult, setWallResult] = useState<WallAnalysis | null>(null);
@@ -84,15 +101,68 @@ export default function ScanPage() {
   const fetchWeather = useCallback(async (lat: number, lng: number) => {
     try {
       const res = await fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=relative_humidity_2m,wind_speed_10m`
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=relative_humidity_2m,wind_speed_10m&hourly=relative_humidity_2m,dew_point_2m,temperature_2m&past_days=7&forecast_days=1`
       );
+      if (!res.ok) {
+        throw new Error(`Open-Meteo HTTP ${res.status}`);
+      }
       const data = await res.json();
       if (data?.current) {
         setWindKmh(Math.round(data.current.wind_speed_10m ?? 15));
         setOutdoorHumidity(Math.round(data.current.relative_humidity_2m ?? 72));
       }
+
+      const hourly = data?.hourly;
+      const times: unknown[] = Array.isArray(hourly?.time) ? hourly.time : [];
+      const currentTime: string | null =
+        typeof data?.current?.time === "string" ? data.current.time : null;
+
+      const extractPastValues = (series: unknown): number[] => {
+        if (!Array.isArray(series)) return [];
+        const past: number[] = [];
+        const allValid: number[] = [];
+        for (let i = 0; i < series.length; i++) {
+          const val = series[i];
+          if (typeof val !== "number" || !Number.isFinite(val)) continue;
+          allValid.push(val);
+          const time = times[i];
+          if (!currentTime || typeof time !== "string" || time <= currentTime) {
+            past.push(val);
+          }
+        }
+        return past.length > 0 ? past : allValid;
+      };
+
+      const humValues = extractPastValues(hourly?.relative_humidity_2m);
+      const dewValues = extractPastValues(hourly?.dew_point_2m);
+      const tempValues = extractPastValues(hourly?.temperature_2m);
+
+      const mean = (values: number[]) =>
+        values.reduce((sum, n) => sum + n, 0) / values.length;
+
+      setWeatherBaseline7d({
+        avgHumidity7d:
+          humValues.length > 0
+            ? Math.round(mean(humValues))
+            : DEFAULT_WEATHER_BASELINE_7D.avgHumidity7d,
+        avgDewPoint7d:
+          dewValues.length > 0
+            ? Number(mean(dewValues).toFixed(1))
+            : DEFAULT_WEATHER_BASELINE_7D.avgDewPoint7d,
+        avgTemp7d:
+          tempValues.length > 0
+            ? Number(mean(tempValues).toFixed(1))
+            : DEFAULT_WEATHER_BASELINE_7D.avgTemp7d,
+        maxHumidity7d:
+          humValues.length > 0
+            ? Math.round(
+                humValues.reduce((max, n) => (n > max ? n : max), humValues[0])
+              )
+            : DEFAULT_WEATHER_BASELINE_7D.maxHumidity7d,
+      });
     } catch {
-      // default Casablanca weather
+      // default Casablanca weather & 7-day baseline
+      setWeatherBaseline7d(DEFAULT_WEATHER_BASELINE_7D);
     }
   }, []);
 
@@ -304,11 +374,41 @@ export default function ScanPage() {
       },
       wall: {
         humidityRisk: 76,
+        humidityRange: [72, 79],
+        confidenceScore: 89,
         moldDetected: true,
         fissuresDetected: false,
+        cracksDetected: false,
+        coverageDeg: 270,
+        framesAnalyzed: 3,
+        engine: "gemini",
         visualSummary:
-          "Cloques de peinture et début de moisissure sombre détectés dans l'angle supérieur du mur.",
+          "Cloques de peinture, salpêtre en bas de mur RDC et début de moisissure sombre dans l'angle supérieur (humidité calibrée 72–79%).",
         wallScore: 31,
+        buildingPhysics: { floor: "rdc", ventilation: "mono" },
+        weatherBaseline7d: {
+          avgHumidity7d: 79,
+          avgDewPoint7d: 15.4,
+          avgTemp7d: 18.6,
+          maxHumidity7d: 89,
+        },
+        hotspotFindings: [
+          {
+            zone: "ceiling_corner",
+            status: "high_risk",
+            note: "Condensation marquée et taches sombres en jonction plafond / mur extérieur Nord.",
+          },
+          {
+            zone: "window_frame",
+            status: "warning",
+            note: "Cloques de peinture sous l'allège de fenêtre indiquant une infiltration pluviale.",
+          },
+          {
+            zone: "baseboard",
+            status: "high_risk",
+            note: "Efflorescences de salpêtre et humidité ascendante au ras de la plinthe (RDC).",
+          },
+        ],
       },
       network: { pingMs: 42, downloadMbps: 31.5, effectiveType: "4G+", networkScore: 81 },
     });
@@ -669,7 +769,16 @@ export default function ScanPage() {
             {/* STEP 4: MURS 360° */}
             {step === 4 && (
               <div key="step-4" className="flex flex-col gap-4">
-                <Room360Scanner result={wallResult} onComplete={setWallResult} />
+                <Room360Scanner
+                  result={wallResult}
+                  onComplete={setWallResult}
+                  buildingPhysics={buildingPhysics}
+                  onChangeBuildingPhysics={setBuildingPhysics}
+                  weatherBaseline7d={weatherBaseline7d}
+                  solarOrientation={
+                    solarResult?.orientation ?? azimuthToOrientation(azimuth).orientation
+                  }
+                />
 
                 {wallResult ? (
                   <StepChrome delay={0.1}>
@@ -695,6 +804,8 @@ export default function ScanPage() {
                           framesAnalyzed: 6,
                           visualSummary: "Contrôle rapide : enduit sain sans infiltration visible.",
                           wallScore: 76,
+                          buildingPhysics,
+                          weatherBaseline7d,
                         });
                         goToStep(5, "zoom-through");
                       }}

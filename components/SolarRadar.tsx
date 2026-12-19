@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Compass, Sun, Wind } from "lucide-react";
 import { azimuthToOrientation } from "@/lib/types";
+import { triggerHaptic } from "@/lib/haptics";
 import {
   OrbitPopIcon,
   ScanHeroPill,
@@ -234,6 +235,16 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
   };
 
   const normalizedAzimuth = ((Math.round(azimuth) % 360) + 360) % 360;
+  const isInOptimalSouth = normalizedAzimuth >= 135 && normalizedAzimuth <= 225;
+  const wasInSouthZoneRef = useRef<boolean>(isInOptimalSouth);
+
+  useEffect(() => {
+    if (isInOptimalSouth && !wasInSouthZoneRef.current) {
+      triggerHaptic("tap");
+    }
+    wasInSouthZoneRef.current = isInOptimalSouth;
+  }, [isInOptimalSouth]);
+
   const info = azimuthToOrientation(normalizedAzimuth);
   const cardinalLabel = azimuthToCardinalFr(normalizedAzimuth);
   const exposure = getSolarExposureInfo(cardinalLabel);
@@ -248,6 +259,17 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
   const x2 = cx + r * Math.cos(rad);
   const y2 = cy + r * Math.sin(rad);
 
+  // Subtle 44° radial glow cone oriented toward the live azimuth angle
+  const coneHalfRad = (22 * Math.PI) / 180;
+  const coneR = 95;
+  const coneStartRad = rad - coneHalfRad;
+  const coneEndRad = rad + coneHalfRad;
+  const coneX1 = cx + coneR * Math.cos(coneStartRad);
+  const coneY1 = cy + coneR * Math.sin(coneStartRad);
+  const coneX2 = cx + coneR * Math.cos(coneEndRad);
+  const coneY2 = cy + coneR * Math.sin(coneEndRad);
+  const conePath = `M ${cx} ${cy} L ${coneX1.toFixed(1)} ${coneY1.toFixed(1)} A ${coneR} ${coneR} 0 0 1 ${coneX2.toFixed(1)} ${coneY2.toFixed(1)} Z`;
+
   const beamColor =
     liveSolarScore >= 75 ? "#10B981" : liveSolarScore >= 55 ? "#F59E0B" : "#94A3B8";
 
@@ -258,7 +280,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
       {/* Live Heading Hero + Shared Hero Control Pill */}
       <div className="flex w-full flex-col items-center text-center">
         <StepChrome delay={0.03}>
-          <div className="text-[42px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
+          <div className="tabular-nums text-[42px] font-bold leading-none tracking-[-0.03em] text-[#465568] dark:text-white">
             {normalizedAzimuth}°{" "}
             <span className="text-2xl font-medium text-[#5D6A7B] dark:text-white/65">
               {cardinalLabel}
@@ -346,6 +368,14 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
         </OrbitPopIcon>
 
         <svg width="224" height="224" viewBox="0 0 240 240" className="overflow-visible">
+          <defs>
+            <radialGradient id="solar-cone-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={beamColor} stopOpacity="0.34" />
+              <stop offset="68%" stopColor={beamColor} stopOpacity="0.14" />
+              <stop offset="100%" stopColor={beamColor} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+
           <circle
             cx={cx}
             cy={cy}
@@ -363,6 +393,9 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             strokeDasharray="3 4"
             strokeWidth="1"
           />
+
+          {/* Subtle Radial Glow Cone Oriented Toward Live Azimuth */}
+          <path d={conePath} fill="url(#solar-cone-glow)" />
 
           <path
             d="M 190 165 A 82 82 0 0 1 50 165"
@@ -423,6 +456,7 @@ export default function SolarRadar({ azimuth, windKmh, outdoorHumidity, onChange
             strokeWidth="2.5"
             strokeLinecap="round"
           />
+          <circle cx={x2} cy={y2} r="10.5" fill={beamColor} fillOpacity="0.2" />
           <circle cx={x2} cy={y2} r="5.5" fill={beamColor} />
           <circle
             cx={cx}

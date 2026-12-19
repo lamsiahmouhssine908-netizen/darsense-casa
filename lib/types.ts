@@ -1,6 +1,21 @@
 export type HealthProfileId = "standard" | "asthma" | "rheumatism" | "telework";
 export type AiEngine = "gemini" | "oms-fallback";
 
+export type FloorLevel = "rdc" | "middle" | "top";
+export type VentilationType = "mono" | "cross";
+
+export interface BuildingPhysics {
+  floor: FloorLevel;
+  ventilation: VentilationType;
+}
+
+export interface WeatherBaseline7d {
+  avgHumidity7d: number;
+  avgDewPoint7d: number;
+  avgTemp7d: number;
+  maxHumidity7d: number;
+}
+
 export interface SolarAnalysis {
   azimuth: number;
   orientation: string;
@@ -29,6 +44,15 @@ export interface WallAnalysis {
   framesAnalyzed?: number;
   observations?: string[];
   engine?: AiEngine;
+  humidityRange?: [number, number];
+  confidenceScore?: number;
+  buildingPhysics?: BuildingPhysics;
+  weatherBaseline7d?: WeatherBaseline7d;
+  hotspotFindings?: {
+    zone: "ceiling_corner" | "window_frame" | "baseboard";
+    status: "clean" | "warning" | "high_risk";
+    note: string;
+  }[];
 }
 
 export interface NetworkAnalysis {

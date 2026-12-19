@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Map,
   MoreHorizontal,
@@ -13,14 +14,16 @@ import {
   ArrowUpRight,
   Zap,
   Check,
+  SlidersHorizontal,
 } from "lucide-react";
-import { HEALTH_PROFILES, HealthProfileId } from "@/lib/types";
+import { HEALTH_PROFILES, HealthProfileId, WallAnalysis } from "@/lib/types";
 import { getSavedProfile, saveProfile, saveScanAsync } from "@/lib/storage";
 import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 
 export default function HomePage() {
   const router = useRouter();
+  const reducedMotion = Boolean(useReducedMotion());
   const [selected, setSelected] = useState<HealthProfileId>("standard");
   const [customNote, setCustomNote] = useState("");
   const [aiTags, setAiTags] = useState<string[]>([]);
@@ -147,12 +150,43 @@ export default function HomePage() {
         isolationGrade: "Faible" as const,
         acousticScore: 41,
       };
-      const wall = {
+      const wall: WallAnalysis = {
         humidityRisk: 76,
+        humidityRange: [72, 79],
+        confidenceScore: 89,
         moldDetected: true,
         fissuresDetected: false,
-        visualSummary: "Cloques de peinture et début de moisissure sombre détectés dans l'angle supérieur du mur.",
+        cracksDetected: false,
+        coverageDeg: 270,
+        framesAnalyzed: 3,
+        engine: "gemini",
+        visualSummary:
+          "Cloques de peinture, salpêtre en bas de mur RDC et début de moisissure sombre dans l'angle supérieur (humidité calibrée 72–79%).",
         wallScore: 31,
+        buildingPhysics: { floor: "rdc", ventilation: "mono" },
+        weatherBaseline7d: {
+          avgHumidity7d: 79,
+          avgDewPoint7d: 15.4,
+          avgTemp7d: 18.6,
+          maxHumidity7d: 89,
+        },
+        hotspotFindings: [
+          {
+            zone: "ceiling_corner",
+            status: "high_risk",
+            note: "Condensation marquée et taches sombres en jonction plafond / mur extérieur Nord.",
+          },
+          {
+            zone: "window_frame",
+            status: "warning",
+            note: "Cloques de peinture sous l'allège de fenêtre indiquant une infiltration pluviale.",
+          },
+          {
+            zone: "baseboard",
+            status: "high_risk",
+            note: "Efflorescences de salpêtre et humidité ascendante au ras de la plinthe (RDC).",
+          },
+        ],
       };
       const network = {
         pingMs: 42,
@@ -206,6 +240,38 @@ export default function HomePage() {
   };
 
   const hasCustomProfile = selected !== "standard" || customNote.trim().length > 0;
+  const activeProfileShort =
+    selected === "asthma"
+      ? "Asthme"
+      : selected === "rheumatism"
+      ? "Rhumatisme"
+      : selected === "telework"
+      ? "Télétravail"
+      : customNote.trim().length > 0
+      ? "Personnalisé"
+      : "Standard";
+
+  const containerVariants = {
+    hidden: {},
+    show: {
+      transition: {
+        staggerChildren: reducedMotion ? 0 : 0.065,
+        delayChildren: reducedMotion ? 0 : 0.03,
+      },
+    },
+  };
+
+  const itemVariants = {
+    hidden: reducedMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.985 },
+    show: {
+      opacity: 1,
+      y: 0,
+      scale: 1,
+      transition: reducedMotion
+        ? { duration: 0 }
+        : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+    },
+  };
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
@@ -269,9 +335,14 @@ export default function HomePage() {
         </header>
 
         {/* Main Content Stack over the blur transition */}
-        <div className="relative z-10 flex flex-col gap-4 px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-[182px] sm:pb-8">
+        <motion.div
+          variants={containerVariants}
+          initial="hidden"
+          animate="show"
+          className="relative z-10 flex flex-col gap-4 px-5 pb-28 pt-[172px] sm:pb-28"
+        >
           {/* 3. Centered Official HomeInspector Brand Lockup */}
-          <div className="flex flex-col items-center text-center">
+          <motion.div variants={itemVariants} className="flex flex-col items-center text-center">
             <h1 className="sr-only">HomeInspector</h1>
             <HomeInspectorLogo
               variant="lockup"
@@ -282,41 +353,67 @@ export default function HomePage() {
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
               <span>Casablanca • Habitat Sain</span>
             </p>
-          </div>
+          </motion.div>
 
-          {/* 4. Primary Action Row (HomeInspector Slate Pill CTA + Circular Voice/Profile Trigger) */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleStartScan}
-              className="flex h-[52px] flex-1 items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold tracking-[-0.01em] text-white shadow-[0_12px_30px_rgba(70,85,104,0.28)] transition hover:bg-[#374454] active:scale-[0.99] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)] dark:hover:bg-white/90"
-            >
-              Scanner un logement
-            </button>
+          {/* 4. Live Active Health Profile Chip + Primary Action Row */}
+          <motion.div variants={itemVariants} className="flex flex-col gap-2.5">
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setProfileSheetOpen(true)}
+                aria-label="Personnaliser le profil santé"
+                className="hp-glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#465568] transition hover:border-[#465568]/40 active:scale-[0.98] dark:text-slate-200 dark:hover:border-white/25"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    hasCustomProfile ? "bg-[#10B981]" : "bg-[#7B8796] dark:bg-white/45"
+                  }`}
+                />
+                <span>
+                  {hasCustomProfile
+                    ? `Profil actif : ${activeProfileShort}`
+                    : "Standard — Personnaliser"}
+                </span>
+                <SlidersHorizontal
+                  className="h-3 w-3 text-[#7B8796] dark:text-white/50"
+                  strokeWidth={2}
+                />
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setProfileSheetOpen(true)}
-              aria-label="Profil santé vocal Gemini"
-              className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_6px_20px_rgba(70,85,104,0.1)] backdrop-blur-xl transition hover:bg-white active:scale-95 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
-            >
-              <Mic className="h-[19px] w-[19px]" strokeWidth={1.75} />
-              {hasCustomProfile && (
-                <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#10B981] ring-2 ring-white dark:ring-[#0F141B]" />
-              )}
-            </button>
-          </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleStartScan}
+                className="flex h-[52px] flex-1 items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold tracking-[-0.01em] text-white shadow-[0_12px_30px_rgba(70,85,104,0.28)] transition hover:bg-[#374454] active:scale-[0.99] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)] dark:hover:bg-white/90"
+              >
+                Scanner un logement
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setProfileSheetOpen(true)}
+                aria-label="Profil santé vocal Gemini"
+                className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_6px_20px_rgba(70,85,104,0.1)] backdrop-blur-xl transition hover:bg-white active:scale-95 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
+              >
+                <Mic className="h-[19px] w-[19px]" strokeWidth={1.75} />
+                {hasCustomProfile && (
+                  <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#10B981] ring-2 ring-white dark:ring-[#0F141B]" />
+                )}
+              </button>
+            </div>
+          </motion.div>
 
           {/* 5. 3-Column Minimal Metric Row */}
-          <div className="grid grid-cols-3 pt-1 text-center">
+          <motion.div variants={itemVariants} className="grid grid-cols-3 pt-1 text-center">
             <div>
-              <div className="text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
+              <div className="tabular-nums text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
                 4
               </div>
               <div className="mt-0.5 text-xs text-[#5D6A7B] dark:text-white/50">Capteurs</div>
             </div>
             <div>
-              <div className="text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
+              <div className="tabular-nums text-[22px] font-semibold leading-tight tracking-tight text-[#465568] dark:text-white">
                 360°
               </div>
               <div className="mt-0.5 text-xs text-[#5D6A7B] dark:text-white/50">Scan IA</div>
@@ -327,17 +424,17 @@ export default function HomePage() {
               </div>
               <div className="mt-0.5 text-xs text-[#5D6A7B] dark:text-white/50">Normes</div>
             </div>
-          </div>
+          </motion.div>
 
           {/* 6. Single Minimal Bio Card */}
-          <div className="rounded-2xl border border-[#CBD5E1] bg-white/90 px-4 py-3.5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#171E28]/85 dark:shadow-none">
+          <motion.div variants={itemVariants} className="hp-glass rounded-2xl px-4 py-3.5">
             <p className="text-[13px] leading-relaxed text-[#465568] dark:text-slate-200">
               Analysez l&apos;ensoleillement, le bruit, l&apos;humidité 360° et le réseau avant de louer à Casablanca.
             </p>
-          </div>
+          </motion.div>
 
           {/* 7. Bottom 2-Column Visual Action Cards */}
-          <div className="grid grid-cols-2 gap-3">
+          <motion.div variants={itemVariants} className="grid grid-cols-2 gap-3">
             <Link
               href="/explore"
               className="group relative flex h-[88px] flex-col justify-between overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white p-3.5 shadow-[0_8px_24px_rgba(70,85,104,0.07)] transition hover:border-[#465568]/45 active:scale-[0.98] dark:border-white/[0.12] dark:bg-gradient-to-br dark:from-[#1D2634] dark:via-[#171E28] dark:to-[#111720] dark:shadow-none dark:hover:border-white/25"
@@ -385,13 +482,13 @@ export default function HomePage() {
                 </div>
               </div>
             </button>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </div>
 
       {/* Bottom-Sheet Modal: Gemini Voice / Text Health Profile */}
       {profileSheetOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F141B]/55 backdrop-blur-sm dark:bg-black/70 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-[600] flex items-end justify-center bg-[#0F141B]/55 backdrop-blur-sm dark:bg-black/70 sm:items-center sm:p-4">
           <div className="w-full max-w-[420px] rounded-t-3xl border border-[#CBD5E1] bg-white p-5 pb-7 shadow-2xl dark:border-white/[0.14] dark:bg-[#171E28] sm:rounded-3xl">
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#CBD5E1] dark:bg-white/15 sm:hidden" />
 
