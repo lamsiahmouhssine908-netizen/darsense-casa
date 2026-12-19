@@ -199,7 +199,9 @@ export default function HomePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(targetCoords),
-      }).then((r) => r.json());
+      })
+        .then((r) => (r.ok ? r.json() : { amenities: [], live: false }))
+        .catch(() => ({ amenities: [], live: false }));
 
       const healthRes = await fetch("/api/health-match", {
         method: "POST",
@@ -210,6 +212,7 @@ export default function HomePage() {
           wall,
           network,
           amenities: neighRes.amenities || [],
+          neighborhoodInsights: neighRes.neighborhoodInsights,
           profile: selected,
           customNote: customNote.trim(),
         }),
@@ -230,6 +233,7 @@ export default function HomePage() {
         wall,
         network,
         amenities: neighRes.amenities || [],
+        neighborhoodInsights: neighRes.neighborhoodInsights,
         healthMatch: healthRes,
       });
 

@@ -131,6 +131,7 @@ export async function fetchAllScans(): Promise<PropertyScan[]> {
 }
 
 export async function fetchScanById(id: string): Promise<PropertyScan | undefined> {
+  const localMatch = getLocalScans().find((s) => s.id === id);
   if (supabase) {
     try {
       const { data } = await supabase
@@ -138,13 +139,19 @@ export async function fetchScanById(id: string): Promise<PropertyScan | undefine
         .select("*")
         .eq("id", id)
         .maybeSingle();
-      if (data) return rowToScan(data as DbScanRow);
+      if (data) {
+        const remoteScan = rowToScan(data as DbScanRow);
+        if (localMatch?.neighborhoodInsights && !remoteScan.neighborhoodInsights) {
+          remoteScan.neighborhoodInsights = localMatch.neighborhoodInsights;
+        }
+        return remoteScan;
+      }
     } catch {
       // fallback below
     }
   }
-  const all = [...getLocalScans(), ...SEEDED_CASA_SCANS];
-  return all.find((s) => s.id === id);
+  if (localMatch) return localMatch;
+  return SEEDED_CASA_SCANS.find((s) => s.id === id);
 }
 
 export function subscribeToLiveScans(onNewScan: (scan: PropertyScan) => void): () => void {

@@ -1,32 +1,45 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowLeft,
   Building2,
+  Bus,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   CloudSun,
+  Compass,
   Droplets,
+  GraduationCap,
+  HeartPulse,
+  Lightbulb,
   MapPin,
+  Pill,
   Printer,
   RefreshCw,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Sun,
+  Trees,
   Volume2,
   Wifi,
   Wind,
 } from "lucide-react";
 import {
+  AmenityItem,
   computeDeterministicHealthMatch,
   FloorLevel,
   HEALTH_PROFILES,
   HealthMatchResult,
   HealthProfileId,
+  NeighborhoodCategoryCoverage,
+  NeighborhoodInsights,
   PropertyScan,
   SEEDED_CASA_SCANS,
   VentilationType,
@@ -77,6 +90,73 @@ const VENTILATION_CHIP_LABELS: Record<VentilationType, string> = {
   cross: "Traversant (2+)",
 };
 
+const CORE_NEIGHBORHOOD_CATEGORIES: {
+  type: AmenityItem["type"];
+  label: string;
+  icon: typeof Pill;
+}[] = [
+  { type: "pharmacy", label: "Pharmacies", icon: Pill },
+  { type: "school", label: "Écoles", icon: GraduationCap },
+  { type: "transit", label: "Transports", icon: Bus },
+  { type: "supermarket", label: "Commerces", icon: ShoppingBag },
+  { type: "park", label: "Parcs", icon: Trees },
+  { type: "clinic", label: "Cliniques", icon: HeartPulse },
+];
+
+function formatDistanceShort(meters: number): string {
+  if (meters >= 1000) {
+    return `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
+  }
+  return `${Math.round(meters)} m`;
+}
+
+function formatRadiusLabel(radiusM: number): string {
+  return `${(radiusM / 1000).toFixed(1).replace(".", ",")} km`;
+}
+
+function getProfileTailoredAdvice(
+  insights: NeighborhoodInsights,
+  profile: HealthProfileId
+): string | null {
+  if (!insights.live) return null;
+  const byType = new Map<AmenityItem["type"], NeighborhoodCategoryCoverage>(
+    insights.categories.map((c) => [c.type, c])
+  );
+  const pharmacy = byType.get("pharmacy");
+  const park = byType.get("park");
+  const transit = byType.get("transit");
+  const clinic = byType.get("clinic");
+  const supermarket = byType.get("supermarket");
+
+  if (profile === "asthma") {
+    if (pharmacy && pharmacy.count > 0 && park && park.count > 0 && pharmacy.nearestDistanceM !== undefined) {
+      return `Profil Asthme : accès rapide à ${pharmacy.nearestName || "une pharmacie"} (${formatDistanceShort(
+        pharmacy.nearestDistanceM
+      )}) et présence d'un espace vert à proximité (${park.nearestName || "parc"}) pour un meilleur confort respiratoire.`;
+    }
+    if (pharmacy && pharmacy.count > 0 && (!park || park.count === 0)) {
+      return `Profil Asthme : pharmacie proche disponible (${pharmacy.nearestName}), mais aucun espace vert recensé — privilégiez une bonne aération transversale et une filtration d'air intérieure.`;
+    }
+    return "Profil Asthme : aucune pharmacie n'est recensée à pied dans ce rayon — repérez la pharmacie de garde la plus proche avant de louer.";
+  }
+
+  if (profile === "rheumatism") {
+    if (transit && transit.count > 0 && ((pharmacy && pharmacy.count > 0) || (clinic && clinic.count > 0))) {
+      return "Profil Rhumatisme : transports et services de santé accessibles à proximité, ce qui limite les longs trajets à pied par temps humide ou frais.";
+    }
+    return "Profil Rhumatisme : peu de transports ou centres de soins recensés à pied — vérifiez la facilité d'accès en taxi/voiture pour les journées froides et humides.";
+  }
+
+  if (profile === "telework") {
+    if (supermarket && supermarket.count > 0) {
+      return `Profil Télétravail : commerces du quotidien accessibles (${supermarket.nearestName || "alimentation"}) pour gérer facilement vos pauses sans longs déplacements.`;
+    }
+    return "Profil Télétravail : peu de commerces alimentaires recensés à pied — vérifiez la couverture de livraison et les commerces de quartier sur place.";
+  }
+
+  return null;
+}
+
 function getVerdictLabel(score: number): "Recommandé" | "Sous conditions" | "Déconseillé" {
   if (score >= 72) return "Recommandé";
   if (score >= 50) return "Sous conditions";
@@ -99,7 +179,9 @@ function ReportContent() {
   const [activeProfile, setActiveProfile] = useState<HealthProfileId>("standard");
   const [match, setMatch] = useState<HealthMatchResult | null>(null);
   const [recomputing, setRecomputing] = useState(false);
+  const [refreshingNeighborhood, setRefreshingNeighborhood] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const autoFetchedNeighborhoodRef = useRef<Set<string>>(new Set());
 
   const [simAntiMold, setSimAntiMold] = useState(false);
   const [simDoubleGlazing, setSimDoubleGlazing] = useState(false);
@@ -110,7 +192,8 @@ function ReportContent() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const found = (id ? await fetchScanById(id) : undefined) || SEEDED_CASA_SCANS[0];
+      const targetId = id || SEEDED_CASA_SCANS[0].id;
+      const found = (await fetchScanById(targetId)) || SEEDED_CASA_SCANS[0];
       if (!mounted) return;
       setScan(found);
       setActiveProfile(found.profile);
@@ -120,6 +203,80 @@ function ReportContent() {
       mounted = false;
     };
   }, [id]);
+
+  const refreshNeighborhoodLive = useCallback(
+    async (targetScan: PropertyScan, fromUserAction: boolean) => {
+      setRefreshingNeighborhood(true);
+      try {
+        const res = await fetch("/api/neighborhood", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lat: targetScan.lat, lng: targetScan.lng }),
+        });
+        if (!res.ok) throw new Error("neighborhood_fetch_failed");
+
+        const data = (await res.json()) as {
+          amenities?: AmenityItem[];
+          live?: boolean;
+          neighborhoodInsights?: NeighborhoodInsights;
+        };
+
+        const liveSuccess = Boolean(data.live);
+        const nextAmenities =
+          liveSuccess || targetScan.amenities.length === 0
+            ? Array.isArray(data.amenities)
+              ? data.amenities
+              : []
+            : targetScan.amenities;
+
+        const updatedScan: PropertyScan = {
+          ...targetScan,
+          amenities: nextAmenities,
+          neighborhoodInsights: data.neighborhoodInsights ?? targetScan.neighborhoodInsights,
+        };
+
+        setScan((prev) => (prev && prev.id === targetScan.id ? updatedScan : prev));
+        if (liveSuccess) {
+          await saveScanAsync(updatedScan);
+          if (fromUserAction) triggerHaptic("success");
+        }
+      } catch {
+        if (fromUserAction) {
+          setScan((prev) =>
+            prev && prev.id === targetScan.id
+              ? {
+                  ...prev,
+                  neighborhoodInsights: prev.neighborhoodInsights ?? {
+                    live: false,
+                    searchRadiusM: 1500,
+                    coverageScore: 0,
+                    categories: [],
+                    strengths: [],
+                    weaknesses: [
+                      "Impossible de contacter la base cartographique OpenStreetMap pour le moment.",
+                    ],
+                    advice: [
+                      "Vérifiez votre connexion et cliquez sur « Actualiser » pour relancer la recherche.",
+                    ],
+                  },
+                }
+              : prev
+          );
+        }
+      } finally {
+        setRefreshingNeighborhood(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!scan) return;
+    if (scan.neighborhoodInsights?.live) return;
+    if (autoFetchedNeighborhoodRef.current.has(scan.id)) return;
+    autoFetchedNeighborhoodRef.current.add(scan.id);
+    void refreshNeighborhoodLive(scan, false);
+  }, [scan, refreshNeighborhoodLive]);
 
   const effHumidityRange: [number, number] | undefined = scan?.wall.humidityRange
     ? simAntiMold
@@ -200,6 +357,7 @@ function ReportContent() {
           wall: scan.wall,
           network: scan.network,
           amenities: scan.amenities,
+          neighborhoodInsights: scan.neighborhoodInsights,
           profile: newProfile,
           customNote: scan.customNote,
         }),
@@ -306,6 +464,31 @@ function ReportContent() {
       icon: Wifi,
     },
   ];
+
+  const insights = scan.neighborhoodInsights;
+  const coverageByType = new Map<AmenityItem["type"], NeighborhoodCategoryCoverage>(
+    (insights?.categories ?? []).map((c) => [c.type, c])
+  );
+  const profileNeighborhoodAdvice = insights
+    ? getProfileTailoredAdvice(insights, activeProfile)
+    : null;
+  const combinedNeighborhoodAdvice = insights
+    ? [
+        ...(profileNeighborhoodAdvice ? [profileNeighborhoodAdvice] : []),
+        ...insights.advice.filter((item) => item !== profileNeighborhoodAdvice),
+      ].slice(0, 4)
+    : [];
+  const neighborhoodScoreClass =
+    insights && insights.coverageScore >= 70
+      ? "border-[#10B981]/30 bg-[#10B981]/12 text-[#059669] dark:border-[#10B981]/30 dark:bg-[#10B981]/15 dark:text-[#34D399]"
+      : insights && insights.coverageScore >= 45
+      ? "border-[#F59E0B]/30 bg-[#F59E0B]/12 text-[#B45309] dark:border-[#F59E0B]/30 dark:bg-[#F59E0B]/15 dark:text-[#FBBF24]"
+      : "border-[#EF4444]/30 bg-[#EF4444]/10 text-[#DC2626] dark:border-[#EF4444]/30 dark:bg-[#EF4444]/15 dark:text-[#F87171]";
+
+  const handleManualNeighborhoodRefresh = async () => {
+    triggerHaptic("tap");
+    await refreshNeighborhoodLive(scan, true);
+  };
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white lg:px-6 lg:py-8">
@@ -817,12 +1000,251 @@ function ReportContent() {
               )}
             </div>
 
+            {/* Analyse du quartier & Conseils Bento Card */}
+            <div className="print-card space-y-4 rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
+              {/* Header: Title + Neighborhood + Score Pill + Radius + Refresh */}
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#2B3645] dark:text-white">
+                    <Compass className="h-4 w-4 shrink-0 text-[#10B981]" strokeWidth={2} />
+                    <span>Analyse du quartier &amp; Conseils</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#5D6A7B] dark:text-slate-400">
+                    <span className="font-medium text-[#465568] dark:text-slate-200">
+                      {scan.neighborhood}
+                    </span>
+                    {insights && (
+                      <>
+                        <span>·</span>
+                        <span className="tabular-nums">
+                          Rayon {formatRadiusLabel(insights.searchRadiusM)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {insights?.live && (
+                    <span
+                      className={`tabular-nums inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${neighborhoodScoreClass}`}
+                    >
+                      Score quartier {insights.coverageScore}/100
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleManualNeighborhoodRefresh}
+                    disabled={refreshingNeighborhood}
+                    aria-label="Actualiser les lieux réels du quartier"
+                    className="print:hidden inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-1 text-[11px] font-medium text-[#465568] transition hover:border-[#465568]/45 hover:bg-white active:scale-[0.97] disabled:opacity-60 dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-white/25"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${refreshingNeighborhood ? "animate-spin" : ""}`}
+                      strokeWidth={2}
+                    />
+                    <span>{refreshingNeighborhood ? "Analyse..." : "Actualiser"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Loading / Empty / Offline States vs Live Insights */}
+              {!insights && refreshingNeighborhood ? (
+                <div className="flex items-center gap-2.5 rounded-xl border border-[#E4E7EC] bg-[#F9FAFC] px-3.5 py-3 text-xs text-[#5D6A7B] dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300">
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-[#10B981]" />
+                  <span>
+                    Recherche en direct des lieux réels OpenStreetMap autour de ce logement...
+                  </span>
+                </div>
+              ) : !insights || !insights.live ? (
+                <div className="space-y-3 rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/[0.06] p-3.5 dark:border-[#F59E0B]/25 dark:bg-[#F59E0B]/[0.08]">
+                  <div className="flex items-start gap-2 text-xs text-[#92400E] dark:text-[#FCD34D]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    <span>
+                      {insights?.weaknesses[0] ||
+                        "Aucune analyse OpenStreetMap en direct n'a encore été chargée pour ce scan."}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#5D6A7B] dark:text-slate-300">
+                    {insights?.advice[0] ||
+                      "Cliquez ci-dessous pour interroger les vrais lieux autour de ces coordonnées GPS (pharmacies, écoles, transports, commerces, parcs, cliniques)."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleManualNeighborhoodRefresh}
+                    disabled={refreshingNeighborhood}
+                    className="print:hidden inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-[#465568] px-4 text-xs font-semibold text-white transition hover:bg-[#374454] active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-[#0F141B] dark:hover:bg-white/90"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${refreshingNeighborhood ? "animate-spin" : ""}`}
+                      strokeWidth={2}
+                    />
+                    <span>
+                      {refreshingNeighborhood
+                        ? "Interrogation en cours..."
+                        : "Actualiser les lieux réels"}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* 1. Compact 6-Category Coverage Chips */}
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {CORE_NEIGHBORHOOD_CATEGORIES.map((cat) => {
+                      const CatIcon = cat.icon;
+                      const cov = coverageByType.get(cat.type);
+                      const found = Boolean(cov && cov.count > 0 && cov.nearestDistanceM !== undefined);
+
+                      return (
+                        <div
+                          key={cat.type}
+                          className={`rounded-xl border px-3 py-2.5 transition-colors ${
+                            found
+                              ? "border-[#10B981]/25 bg-[#10B981]/[0.06] dark:border-[#10B981]/25 dark:bg-[#10B981]/[0.08]"
+                              : "border-[#E4E7EC] bg-[#F9FAFC] dark:border-white/[0.08] dark:bg-white/[0.03]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2B3645] dark:text-white">
+                              <CatIcon
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  found
+                                    ? "text-[#059669] dark:text-[#34D399]"
+                                    : "text-[#7B8796] dark:text-slate-400"
+                                }`}
+                                strokeWidth={1.85}
+                              />
+                              <span className="truncate">{cat.label}</span>
+                            </span>
+                            {found && (
+                              <CheckCircle2
+                                className="h-3.5 w-3.5 shrink-0 text-[#10B981]"
+                                strokeWidth={2.1}
+                              />
+                            )}
+                          </div>
+
+                          <div className="mt-1.5 flex items-center justify-between gap-1">
+                            {found && cov?.nearestDistanceM !== undefined ? (
+                              <>
+                                <span className="tabular-nums text-[11px] font-semibold text-[#059669] dark:text-[#34D399]">
+                                  {formatDistanceShort(cov.nearestDistanceM)}
+                                </span>
+                                <span className="tabular-nums text-[10px] text-[#5D6A7B] dark:text-slate-400">
+                                  {cov.count} {cov.count > 1 ? "lieux" : "lieu"}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="rounded-full bg-[#E4E7EC]/80 px-2 py-0.5 text-[10px] font-medium text-[#7B8796] dark:bg-white/[0.07] dark:text-slate-400">
+                                Non détecté
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* 2. Points forts (Ce qui est disponible) */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#059669] dark:text-[#34D399]">
+                      Points forts (Ce qui est disponible)
+                    </div>
+                    {insights.strengths.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {insights.strengths.map((item) => (
+                          <div
+                            key={item}
+                            className="flex items-start gap-2 rounded-xl border border-[#10B981]/20 bg-[#10B981]/[0.06] px-3 py-2 text-xs leading-relaxed text-[#2B3645] dark:border-[#10B981]/20 dark:bg-[#10B981]/[0.08] dark:text-slate-100"
+                          >
+                            <CheckCircle2
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]"
+                              strokeWidth={2}
+                            />
+                            <span>{item}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFC] px-3 py-2 text-xs text-[#5D6A7B] dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-400">
+                        Aucun équipement essentiel nommé n&apos;est cartographié dans ce rayon.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* 3. Points faibles / Manques détectés */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309] dark:text-[#FBBF24]">
+                      Points faibles / Manques détectés
+                    </div>
+                    {insights.weaknesses.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {insights.weaknesses.map((item) => (
+                          <div
+                            key={item}
+                            className="flex items-start gap-2 rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/[0.07] px-3 py-2 text-xs leading-relaxed text-[#2B3645] dark:border-[#F59E0B]/25 dark:bg-[#F59E0B]/[0.09] dark:text-slate-100"
+                          >
+                            <AlertTriangle
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706] dark:text-[#FBBF24]"
+                              strokeWidth={2}
+                            />
+                            <span>{item}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-2 rounded-xl border border-[#10B981]/20 bg-[#10B981]/[0.05] px-3 py-2 text-xs text-[#059669] dark:border-[#10B981]/20 dark:bg-[#10B981]/[0.07] dark:text-[#34D399]">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                        <span>
+                          Aucun manque majeur détecté : les 6 catégories essentielles sont couvertes
+                          dans ce rayon.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4. Conseils HomeInspector (Tailored to Missing Amenities & Active Health Profile) */}
+                  {combinedNeighborhoodAdvice.length > 0 && (
+                    <div className="rounded-xl border border-[#465568]/20 bg-[#465568]/[0.06] p-3.5 dark:border-white/[0.12] dark:bg-white/[0.05]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2B3645] dark:text-white">
+                          <Lightbulb
+                            className="h-3.5 w-3.5 text-[#465568] dark:text-[#34D399]"
+                            strokeWidth={2}
+                          />
+                          <span>Conseils HomeInspector</span>
+                        </div>
+                        {activeProfileMeta && (
+                          <span className="rounded-full border border-[#465568]/20 bg-white/80 px-2 py-0.5 text-[10px] font-medium text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.08] dark:text-slate-200">
+                            {activeProfileMeta.label}
+                          </span>
+                        )}
+                      </div>
+                      <ul className="mt-2 space-y-1.5">
+                        {combinedNeighborhoodAdvice.map((tip) => (
+                          <li
+                            key={tip}
+                            className="flex items-start gap-2 text-xs leading-relaxed text-[#465568] dark:text-slate-200"
+                          >
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#465568] dark:bg-[#34D399]" />
+                            <span>{tip}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
             {/* Interactive Nearby Amenities Arc Carousel */}
             <NearbyArcCarousel
               amenities={scan.amenities}
               propertyLat={scan.lat}
               propertyLng={scan.lng}
               neighborhood={scan.neighborhood}
+              onRefreshAmenities={handleManualNeighborhoodRefresh}
+              refreshingAmenities={refreshingNeighborhood}
             />
 
             {/* Bottom Primary / Secondary Actions */}

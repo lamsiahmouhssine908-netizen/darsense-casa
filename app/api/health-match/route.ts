@@ -4,6 +4,7 @@ import {
   AmenityItem,
   computeDeterministicHealthMatch,
   HealthProfileId,
+  NeighborhoodInsights,
   NetworkAnalysis,
   SolarAnalysis,
   WallAnalysis,
@@ -29,6 +30,7 @@ interface HealthMatchPayload {
   profile?: HealthProfileId;
   customNote?: string;
   amenities?: AmenityItem[];
+  neighborhoodInsights?: NeighborhoodInsights;
 }
 
 export async function POST(req: Request) {
@@ -39,36 +41,59 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Corps JSON invalide" }, { status: 400 });
   }
 
-  const { solar, acoustic, wall, network, profile, customNote , amenities} = body;
+  const { solar, acoustic, wall, network, profile, customNote, amenities, neighborhoodInsights } =
+    body;
   const safeProfile: HealthProfileId = profile || "standard";
   const fallback = computeDeterministicHealthMatch(solar, acoustic, wall, network, safeProfile);
   fallback.engine = "oms-fallback";
-  
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(fallback);
   }
 
-    const amenitiesSummary = amenities?.length ? amenities.slice(0, 6).map((a) => `${a.name} (${a.type}, ${a.distanceM} m)`).join(", ") : "Aucune";
+  const amenitiesSummary = amenities?.length
+    ? amenities
+        .slice(0, 8)
+        .map((a) => `${a.name} (${a.type}, ${a.distanceM} m)`)
+        .join(", ")
+    : "Aucune commodité répertoriée à proximité";
+
+  const strengthsSummary = neighborhoodInsights?.strengths?.length
+    ? neighborhoodInsights.strengths.join(" | ")
+    : "Aucun point fort quartier recensé";
+
+  const weaknessesSummary = neighborhoodInsights?.weaknesses?.length
+    ? neighborhoodInsights.weaknesses.join(" | ")
+    : "Aucun manque majeur recensé";
+
   try {
-    const prompt = `Tu es un expert en santé environnementale du logement à Casablanca, basé strictement sur les lignes directrices de l'OMS (WHO Housing & Health Guidelines : humidité idéale 40-60%, bruit nocturne <45 dB).
+    const prompt = `Tu es un expert en santé environnementale du logement au Maroc (toutes villes : Casablanca, Safi, Rabat, Marrakech, Tanger, etc.), basé strictement sur les lignes directrices de l'OMS (WHO Housing & Health Guidelines : humidité idéale 40-60%, bruit nocturne <45 dB).
 Tu ne fais PAS de diagnostic médical : tu évalues la compatibilité du logement avec des sensibilités connues.
 
 Mesures réelles du logement :
 - Orientation & Soleil : ${solar.orientation}, ${solar.sunHoursWinter}h soleil/jour en hiver, vent ${solar.windKmh} km/h, humidité extérieure ${solar.outdoorHumidity}% (Score solaire: ${solar.solarScore}/100)
 - Acoustique : ${acoustic.ambientDb} dB ambiant (pic ${acoustic.peakDb} dB), réverbération ${acoustic.echoMs} ms, isolation ${acoustic.isolationGrade} (Score: ${acoustic.acousticScore}/100)
-- Murs & Plafonds (Vision IA) : Risque humidité ${wall.humidityRisk}%, moisissure=${wall.moldDetected}, fissures=${wall.fissuresDetected}, note="${wall.visualSummary}" (Score: ${wall.wallScore}/100)
+- Murs & Plafonds (Vision IA) : Risque humidité ${wall.humidityRisk}%${
+      wall.humidityRange ? ` (fourchette calibrée ${wall.humidityRange[0]}–${wall.humidityRange[1]}%)` : ""
+    }, moisissure=${wall.moldDetected}, fissures=${wall.fissuresDetected}, note="${wall.visualSummary}" (Score: ${wall.wallScore}/100)
 - Réseau Indoor : ${network.downloadMbps} Mbps, ping ${network.pingMs} ms (Score: ${network.networkScore}/100)
 - Profil choisi : ${safeProfile}
-- Commodités du quartier (OpenStreetMap) : ${amenitiesSummary}
+- Commodités réelles du quartier (OpenStreetMap) : ${amenitiesSummary}
+- Points forts réels du quartier : ${strengthsSummary}
+- Manques / faiblesses réels du quartier : ${weaknessesSummary}
 - Précision utilisateur (Darija/FR) : ${customNote || "Aucune"}
+
+RÈGLE ANTI-HALLUCINATION QUARTIER :
+- N'invente JAMAIS une commodité absente (ne mentionne jamais de tramway, parc, école ou pharmacie s'ils ne figurent pas dans les données OpenStreetMap ci-dessus).
+- Intègre les points forts réels et les manques réels du quartier dans "headlineSummary" et "negotiationTip" lorsque c'est pertinent.
 
 Renvoie UNIQUEMENT un JSON valide avec cette structure exacte :
 {
   "globalScore": number (0-100),
   "personalMatchScore": number (0-100 adapté au profil "${safeProfile}" et à la note utilisateur),
   "verdict": "Recommandé" | "Sous conditions" | "Déconseillé",
-  "headlineSummary": "1 phrase directe et percutante expliquant si ce logement convient au profil.",
+  "headlineSummary": "1 à 2 phrases directes et percutantes expliquant si ce logement et son quartier conviennent au profil.",
   "conditionAlerts": [
     {
       "condition": "Asthme & Allergies (الربو والحساسية)",
@@ -95,7 +120,7 @@ Renvoie UNIQUEMENT un JSON valide avec cette structure exacte :
       "reason": "1 phrase chiffrée."
     }
   ],
-  "negotiationTip": "Conseil concret en MAD pour négocier le loyer ou exiger une réparation à Casablanca."
+  "negotiationTip": "Conseil concret en MAD pour négocier le loyer ou exiger une réparation, tenant compte des défauts intérieurs et des manques réels du quartier."
 }`;
 
     const res = await fetch(

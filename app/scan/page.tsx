@@ -321,6 +321,7 @@ export default function ScanPage() {
           profile,
           customNote,
           amenities: neighRes.amenities || [],
+          neighborhoodInsights: neighRes.neighborhoodInsights,
         }),
       }).then((r) => r.json());
 
@@ -340,6 +341,7 @@ export default function ScanPage() {
           wall,
           network,
           amenities: neighRes.amenities || [],
+          neighborhoodInsights: neighRes.neighborhoodInsights,
           healthMatch: healthRes,
         }),
         minCascadeWait,

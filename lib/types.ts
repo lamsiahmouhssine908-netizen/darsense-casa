@@ -70,6 +70,24 @@ export interface AmenityItem {
   lng?: number;
 }
 
+export interface NeighborhoodCategoryCoverage {
+  type: AmenityItem["type"];
+  label: string;
+  count: number;
+  nearestName?: string;
+  nearestDistanceM?: number;
+}
+
+export interface NeighborhoodInsights {
+  live: boolean;
+  searchRadiusM: number;
+  coverageScore: number; // 0-100
+  categories: NeighborhoodCategoryCoverage[];
+  strengths: string[];
+  weaknesses: string[];
+  advice: string[];
+}
+
 export interface ConditionAlert {
   condition: string;
   status: "safe" | "warning" | "danger";
@@ -102,6 +120,7 @@ export interface PropertyScan {
   wall: WallAnalysis;
   network: NetworkAnalysis;
   amenities: AmenityItem[];
+  neighborhoodInsights?: NeighborhoodInsights;
   healthMatch: HealthMatchResult;
 }
 

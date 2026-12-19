@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bus,
   ChevronLeft,
   ChevronRight,
   Coffee,
@@ -9,9 +10,10 @@ import {
   GraduationCap,
   HeartPulse,
   MapPin,
+  MapPinOff,
   Pill,
+  RefreshCw,
   ShoppingBag,
-  TrainFront,
   Trees,
 } from "lucide-react";
 import { AmenityItem } from "@/lib/types";
@@ -21,6 +23,8 @@ interface NearbyArcCarouselProps {
   propertyLat: number;
   propertyLng: number;
   neighborhood: string;
+  onRefreshAmenities?: () => Promise<void>;
+  refreshingAmenities?: boolean;
 }
 
 interface ResolvedAmenity extends AmenityItem {
@@ -50,9 +54,9 @@ const CATEGORY_META: Record<
     accent: "text-sky-300",
   },
   transit: {
-    label: "Tramway",
+    label: "Transport",
     description:
-      "Connexion directe au réseau casablancais pour rejoindre le centre-ville et les pôles d'activité.",
+      "Arrêt de bus, station de taxi, tramway ou gare à proximité selon la ville pour faciliter vos déplacements quotidiens.",
     accent: "text-amber-300",
   },
   park: {
@@ -89,7 +93,7 @@ function CategoryIcon({ type, className }: { type: AmenityItem["type"]; classNam
     case "school":
       return <GraduationCap {...props} />;
     case "transit":
-      return <TrainFront {...props} />;
+      return <Bus {...props} />;
     case "park":
       return <Trees {...props} />;
     case "supermarket":
@@ -139,21 +143,6 @@ function synthesizeOffsetCoords(
   };
 }
 
-function buildFallbackList(lat: number, lng: number): AmenityItem[] {
-  const base: AmenityItem[] = [
-    { name: "Pharmacie de Proximité", type: "pharmacy", distanceM: 180 },
-    { name: "Station Tramway / Busway", type: "transit", distanceM: 290 },
-    { name: "Café de Quartier", type: "cafe", distanceM: 120 },
-    { name: "Supermarché de Quartier", type: "supermarket", distanceM: 240 },
-    { name: "Établissement Scolaire", type: "school", distanceM: 310 },
-    { name: "Espace Vert du Quartier", type: "park", distanceM: 380 },
-  ];
-  return base.map((item, idx) => {
-    const coords = synthesizeOffsetCoords(lat, lng, item.distanceM, idx);
-    return { ...item, lat: coords.lat, lng: coords.lng };
-  });
-}
-
 const CARD_WIDTH = 216;
 const CARD_GAP = 14;
 const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
@@ -163,15 +152,16 @@ export default function NearbyArcCarousel({
   propertyLat,
   propertyLng,
   neighborhood,
+  onRefreshAmenities,
+  refreshingAmenities = false,
 }: NearbyArcCarouselProps) {
   const safeLat = Number.isFinite(propertyLat) ? propertyLat : 33.5898;
   const safeLng = Number.isFinite(propertyLng) ? propertyLng : -7.6245;
 
   const items = useMemo<ResolvedAmenity[]>(() => {
-    const source =
-      amenities && amenities.length > 0 ? amenities : buildFallbackList(safeLat, safeLng);
+    if (!amenities || amenities.length === 0) return [];
 
-    return source.slice(0, 8).map((item, idx) => {
+    return amenities.slice(0, 12).map((item, idx) => {
       const hasExactCoords =
         typeof item.lat === "number" &&
         Number.isFinite(item.lat) &&
@@ -204,6 +194,19 @@ export default function NearbyArcCarousel({
   const [offsets, setOffsets] = useState<number[]>(() => items.map((_, i) => i));
   const [reducedMotion, setReducedMotion] = useState(false);
   const [failedTiles, setFailedTiles] = useState<Record<number, boolean>>({});
+  const [localRefreshing, setLocalRefreshing] = useState(false);
+
+  const isRefreshing = refreshingAmenities || localRefreshing;
+
+  const handleRefreshClick = async () => {
+    if (!onRefreshAmenities || isRefreshing) return;
+    setLocalRefreshing(true);
+    try {
+      await onRefreshAmenities();
+    } finally {
+      setLocalRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -214,9 +217,14 @@ export default function NearbyArcCarousel({
     return () => mq.removeEventListener("change", handler);
   }, []);
 
+  useEffect(() => {
+    setActiveIndex((prev) => (items.length === 0 ? 0 : Math.min(prev, items.length - 1)));
+    setFailedTiles({});
+  }, [items]);
+
   const updateArc = useCallback(() => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el || items.length === 0) return;
 
     const progress = el.scrollLeft / CARD_STRIDE;
     const nextOffsets = items.map((_, idx) => Math.max(-2.5, Math.min(2.5, idx - progress)));
@@ -246,7 +254,7 @@ export default function NearbyArcCarousel({
 
   const scrollToIndex = (index: number) => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el || items.length === 0) return;
     const clamped = Math.max(0, Math.min(items.length - 1, index));
     el.scrollTo({
       left: clamped * CARD_STRIDE,
@@ -254,17 +262,62 @@ export default function NearbyArcCarousel({
     });
   };
 
-  const activeItem = items[activeIndex] || items[0];
-  if (!activeItem) return null;
+  if (items.length === 0) {
+    return (
+      <section
+        aria-label="Lieux à proximité sur la carte"
+        className="relative py-2 print:hidden"
+      >
+        <div className="rounded-2xl border border-[#CBD5E1] bg-white p-5 text-center shadow-[0_8px_24px_rgba(70,85,104,0.06)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#F9FAFC] text-[#5D6A7B] dark:border-white/[0.10] dark:bg-white/[0.05] dark:text-slate-300">
+            <MapPinOff className="h-5 w-5" strokeWidth={1.75} />
+          </div>
 
+          <h2 className="mt-3 text-base font-semibold tracking-tight text-[#2B3645] dark:text-white">
+            Aucun lieu réel chargé pour ces coordonnées
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-[#5D6A7B] dark:text-slate-400">
+            Aucun commerce, école, pharmacie ou arrêt de transport OpenStreetMap n&apos;a encore
+            été trouvé autour de ce point ({safeLat.toFixed(4)}, {safeLng.toFixed(4)}).
+            HomeInspector n&apos;invente jamais de lieux fictifs.
+          </p>
+
+          {onRefreshAmenities && (
+            <button
+              type="button"
+              onClick={handleRefreshClick}
+              disabled={isRefreshing}
+              className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#465568] px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(70,85,104,0.22)] transition hover:bg-[#374454] active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-[#0F141B] dark:shadow-none dark:hover:bg-white/90"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+                strokeWidth={2}
+              />
+              <span>
+                {isRefreshing ? "Recherche en cours..." : "Actualiser les lieux réels"}
+              </span>
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  const activeItem = items[activeIndex] || items[0];
   const activeMeta = CATEGORY_META[activeItem.type] || CATEGORY_META.cafe;
   const activeWalkMin = estimateWalkMinutes(activeItem.distanceM);
   const activeDistLabel = formatDistanceFr(activeItem.distanceM);
 
+  const fallbackQueryLocation = neighborhood?.trim()
+    ? neighborhood.toLowerCase().includes("maroc")
+      ? neighborhood
+      : `${neighborhood}, Maroc`
+    : "Maroc";
+
   const mapsUrl = activeItem.hasExactCoords
     ? `https://www.google.com/maps/search/?api=1&query=${activeItem.resolvedLat},${activeItem.resolvedLng}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        `${activeItem.name}, ${neighborhood || "Casablanca"}, Maroc`
+        `${activeItem.name}, ${fallbackQueryLocation}`
       )}`;
 
   return (
@@ -278,8 +331,8 @@ export default function NearbyArcCarousel({
           À proximité sur la carte
         </h2>
         <p className="mt-1 text-xs text-[#5D6A7B] dark:text-slate-400">
-          {items.length} {items.length > 1 ? "lieux essentiels" : "lieu essentiel"} autour de ce
-          logement
+          {items.length} {items.length > 1 ? "lieux réels recensés" : "lieu réel recensé"} autour de
+          ce logement
         </p>
       </div>
 
