@@ -11,15 +11,21 @@ import {
   Square,
   Loader2,
   X,
+  ArrowRight,
   ArrowUpRight,
   Zap,
   Check,
   SlidersHorizontal,
+  Droplets,
+  Volume2,
+  Sun,
 } from "lucide-react";
 import { HEALTH_PROFILES, HealthProfileId, WallAnalysis } from "@/lib/types";
 import { getSavedProfile, saveProfile, saveScanAsync } from "@/lib/storage";
+import { triggerHaptic } from "@/lib/haptics";
 import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 import ThemeToggle from "@/components/ThemeToggle";
+import AiOrb from "@/components/AiOrb";
 
 export default function HomePage() {
   const router = useRouter();
@@ -293,8 +299,11 @@ export default function HomePage() {
 
       {/* Main Mobile-First Vertical Canvas (Edge-to-edge on mobile, sleek showcase on desktop) */}
       <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-hidden bg-[#F4F4F4] dark:bg-[#0F141B] sm:min-h-[820px] sm:max-w-[420px] sm:rounded-[38px] sm:border sm:border-[#CBD5E1] sm:shadow-[0_28px_80px_rgba(43,54,69,0.16)] dark:sm:border-white/[0.12] dark:sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
+        {/* Subtle Architectural Grid Backdrop behind Hero */}
+        <div aria-hidden="true" className="hp-grid-bg pointer-events-none absolute inset-0 z-[1]" />
+
         {/* 1. Full-bleed Hero Photograph (Upper ~58%) */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[450px] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/hero-casa.jpg"
@@ -343,23 +352,92 @@ export default function HomePage() {
           variants={containerVariants}
           initial="hidden"
           animate="show"
-          className="relative z-10 flex flex-col gap-4 px-5 pb-28 pt-[172px] sm:pb-28"
+          className="relative z-10 flex flex-col gap-4 px-5 pb-32 pt-[148px] sm:pb-32"
         >
-          {/* 3. Centered Official HomeInspector Brand Lockup */}
+          {/* 3. Centered Official HomeInspector Brand Lockup & Highlighted Hero Headline */}
           <motion.div variants={itemVariants} className="flex flex-col items-center text-center">
-            <h1 className="sr-only">HomeInspector</h1>
+            <h1 className="sr-only">HomeInspector — Vérifiez la santé du logement avant de signer</h1>
             <HomeInspectorLogo
               variant="lockup"
               priority
-              className="h-8 w-auto max-w-[268px] drop-shadow-[0_2px_14px_rgba(244,244,244,0.85)] dark:drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] sm:h-9"
+              className="h-8 w-auto max-w-[264px] drop-shadow-[0_2px_14px_rgba(244,244,244,0.85)] dark:drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] sm:h-9"
             />
-            <p className="mt-2.5 inline-flex items-center justify-center gap-2 text-sm font-medium text-[#465568] dark:text-white/75">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-              <span>Casablanca • Habitat Sain</span>
+            <p className="mt-3 max-w-[310px] text-[15px] font-semibold leading-snug tracking-[-0.015em] text-[#2B3645] dark:text-white">
+              Inspectez chaque logement{" "}
+              <span className="inline-block rounded-lg bg-[#10B981]/14 px-2 py-0.5 text-[#059669] ring-1 ring-[#10B981]/25 dark:bg-[#10B981]/18 dark:text-[#34D399] dark:ring-[#10B981]/30">
+                avant de signer
+              </span>
             </p>
           </motion.div>
 
-          {/* 4. Live Active Health Profile Chip + Primary Action Row */}
+          {/* 3b. Floating Tilted Telemetry Preview Pills */}
+          <motion.div
+            variants={itemVariants}
+            className="flex flex-wrap items-center justify-center gap-2 py-0.5"
+          >
+            {[
+              {
+                label: "Humidité 48%",
+                icon: Droplets,
+                iconClass: "text-[#10B981]",
+                tilt: -2.2,
+                delay: 0.08,
+              },
+              {
+                label: "Calme 38 dBA",
+                icon: Volume2,
+                iconClass: "text-[#465568] dark:text-sky-300",
+                tilt: 1.4,
+                delay: 0.14,
+              },
+              {
+                label: "Soleil 6.1h",
+                icon: Sun,
+                iconClass: "text-amber-500 dark:text-amber-300",
+                tilt: -1.6,
+                delay: 0.2,
+              },
+            ].map((pill) => {
+              const PillIcon = pill.icon;
+              return (
+                <motion.span
+                  key={pill.label}
+                  initial={
+                    reducedMotion
+                      ? false
+                      : { opacity: 0, y: 10, scale: 0.9, rotate: pill.tilt * 1.4 }
+                  }
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    rotate: reducedMotion ? 0 : pill.tilt,
+                  }}
+                  whileHover={
+                    reducedMotion
+                      ? undefined
+                      : { y: -3, rotate: 0, scale: 1.04 }
+                  }
+                  transition={
+                    reducedMotion
+                      ? { duration: 0 }
+                      : {
+                          type: "spring",
+                          stiffness: 360,
+                          damping: 22,
+                          delay: pill.delay,
+                        }
+                  }
+                  className="hp-glass tabular-nums inline-flex cursor-default items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[#2B3645] shadow-[0_8px_20px_rgba(70,85,104,0.09)] dark:text-slate-100 dark:shadow-[0_8px_20px_rgba(0,0,0,0.4)]"
+                >
+                  <PillIcon className={`h-3 w-3 shrink-0 ${pill.iconClass}`} strokeWidth={2.2} />
+                  <span>{pill.label}</span>
+                </motion.span>
+              );
+            })}
+          </motion.div>
+
+          {/* 4. Live Active Health Profile Chip + Tactile Primary Action Row */}
           <motion.div variants={itemVariants} className="flex flex-col gap-2.5">
             <div className="flex justify-center">
               <button
@@ -386,25 +464,52 @@ export default function HomePage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <button
+              <motion.button
                 type="button"
-                onClick={handleStartScan}
-                className="flex h-[52px] flex-1 items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold tracking-[-0.01em] text-white shadow-[0_12px_30px_rgba(70,85,104,0.28)] transition hover:bg-[#374454] active:scale-[0.99] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)] dark:hover:bg-white/90"
+                onClick={() => {
+                  triggerHaptic("tap");
+                  handleStartScan();
+                }}
+                whileHover={reducedMotion ? undefined : { scale: 1.015 }}
+                whileTap={reducedMotion ? undefined : { scale: 0.975 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 440, damping: 24 }
+                }
+                className="group flex h-[54px] flex-1 items-center justify-between rounded-full bg-[#465568] pl-6 pr-2 text-[15px] font-semibold tracking-[-0.01em] text-white shadow-[0_14px_32px_rgba(70,85,104,0.32)] transition-colors hover:bg-[#374454] dark:bg-white dark:text-[#0F141B] dark:shadow-[0_14px_32px_rgba(0,0,0,0.48)] dark:hover:bg-white/95"
               >
-                Scanner un logement
-              </button>
+                <span className="w-9 shrink-0" aria-hidden="true" />
+                <span>Lancer un scan</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/16 text-white transition-colors group-hover:bg-white/24 dark:bg-[#0F141B]/10 dark:text-[#0F141B] dark:group-hover:bg-[#0F141B]/16">
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                    strokeWidth={2.2}
+                  />
+                </span>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
-                onClick={() => setProfileSheetOpen(true)}
+                onClick={() => {
+                  triggerHaptic("tap");
+                  setProfileSheetOpen(true);
+                }}
+                whileHover={reducedMotion ? undefined : { scale: 1.04 }}
+                whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 440, damping: 24 }
+                }
                 aria-label="Profil santé vocal Gemini"
-                className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_6px_20px_rgba(70,85,104,0.1)] backdrop-blur-xl transition hover:bg-white active:scale-95 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
+                className="relative flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-white/90 text-[#465568] shadow-[0_6px_20px_rgba(70,85,104,0.1)] backdrop-blur-xl transition-colors hover:bg-white dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-none dark:hover:bg-white/[0.14]"
               >
                 <Mic className="h-[19px] w-[19px]" strokeWidth={1.75} />
                 {hasCustomProfile && (
                   <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#10B981] ring-2 ring-white dark:ring-[#0F141B]" />
                 )}
-              </button>
+              </motion.button>
             </div>
           </motion.div>
 
@@ -497,16 +602,25 @@ export default function HomePage() {
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#CBD5E1] dark:bg-white/15 sm:hidden" />
 
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-[#465568] dark:text-white">
-                  Profil Santé IA
-                </h2>
-                {voiceEngine && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-0.5 text-[10px] font-medium text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-white/75">
-                    {voiceEngine === "gemini" && <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />}
-                    <span>{voiceEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
-                  </span>
-                )}
+              <div className="flex items-center gap-2.5">
+                <AiOrb
+                  size="sm"
+                  active={recording || parsingAudio}
+                  tone={recording ? "amber" : "emerald"}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-[#465568] dark:text-white">
+                    Profil Santé IA
+                  </h2>
+                  {voiceEngine && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2.5 py-0.5 text-[10px] font-medium text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-white/75">
+                      {voiceEngine === "gemini" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                      )}
+                      <span>{voiceEngine === "gemini" ? "IA Gemini Active" : "Moteur OMS"}</span>
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"

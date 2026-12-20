@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -169,6 +169,22 @@ function getBarColorClass(score: number): string {
   return "bg-[#EF4444]";
 }
 
+function getAmbientToneClass(score: number): string {
+  if (score >= 72) return "hp-ambient-emerald";
+  if (score >= 50) return "hp-ambient-amber";
+  return "hp-ambient-rose";
+}
+
+function getMetricBadgeTone(score: number): string {
+  if (score >= 72) {
+    return "border-[#10B981]/30 bg-[#10B981]/12 text-[#059669] dark:border-[#10B981]/35 dark:bg-[#10B981]/15 dark:text-[#34D399]";
+  }
+  if (score >= 50) {
+    return "border-[#F59E0B]/30 bg-[#F59E0B]/12 text-[#B45309] dark:border-[#F59E0B]/35 dark:bg-[#F59E0B]/15 dark:text-[#FBBF24]";
+  }
+  return "border-[#F43F5E]/30 bg-[#F43F5E]/12 text-[#BE123C] dark:border-[#F43F5E]/35 dark:bg-[#F43F5E]/15 dark:text-[#FB7185]";
+}
+
 function ReportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -181,6 +197,7 @@ function ReportContent() {
   const [recomputing, setRecomputing] = useState(false);
   const [refreshingNeighborhood, setRefreshingNeighborhood] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [reportMode, setReportMode] = useState<"simple" | "expert">("expert");
   const autoFetchedNeighborhoodRef = useRef<Set<string>>(new Set());
 
   const [simAntiMold, setSimAntiMold] = useState(false);
@@ -477,6 +494,41 @@ function ReportContent() {
     },
   ];
 
+  const verdictAmbientClass = getAmbientToneClass(score);
+
+  const keyMetricsStrip = [
+    {
+      key: "sun",
+      label: "Soleil",
+      value: `${scan.solar.sunHoursWinter}h/j`,
+      caption: scan.solar.orientation,
+      score: scan.solar.solarScore,
+      icon: Sun,
+    },
+    {
+      key: "sound",
+      label: "Son",
+      value: `${acousticDisplayVal}${acousticUnit}`,
+      caption: effAcoustic.isolationGrade,
+      score: effAcoustic.acousticScore,
+      icon: Volume2,
+    },
+    {
+      key: "humidity",
+      label: "Humidité",
+      value: effHumidityRange
+        ? `${effHumidityRange[0]}–${effHumidityRange[1]}%`
+        : `${effWall.humidityRisk}%`,
+      caption: humidityBandMeta.label,
+      score: effWall.wallScore,
+      icon: Droplets,
+    },
+  ];
+
+  const layoutTransition = reducedMotion
+    ? { duration: 0 }
+    : { type: "spring" as const, stiffness: 320, damping: 32, mass: 0.9 };
+
   const insights = scan.neighborhoodInsights;
   const coverageByType = new Map<AmenityItem["type"], NeighborhoodCategoryCoverage>(
     (insights?.categories ?? []).map((c) => [c.type, c])
@@ -543,8 +595,8 @@ function ReportContent() {
               </div>
 
               {/* Animated Circular Score Ring & Count-Up */}
-              <div className="relative mx-auto mt-4 flex h-[136px] w-[136px] items-center justify-center">
-                <svg className="h-[136px] w-[136px] -rotate-90" viewBox="0 0 136 136">
+              <div className="relative mx-auto mt-4 flex h-[144px] w-[144px] items-center justify-center">
+                <svg className="h-[144px] w-[144px] -rotate-90" viewBox="0 0 136 136">
                   <circle
                     cx="68"
                     cy="68"
@@ -571,17 +623,35 @@ function ReportContent() {
                     }
                   />
                 </svg>
+
                 <div className="absolute flex flex-col items-center">
-                  <div className="tabular-nums text-[42px] font-bold leading-none tracking-[-0.04em] text-white">
+                  <div className="tabular-nums text-[46px] font-extrabold leading-none tracking-[-0.045em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.24)]">
                     {displayScore}
-                    <span className="text-base font-medium text-white/55">/100</span>
                   </div>
-                  {scoreDelta > 0 && (
-                    <span className="tabular-nums mt-1 text-[10px] font-semibold text-[#34D399]">
-                      +{scoreDelta} pts simulés
-                    </span>
-                  )}
+                  <span className="tabular-nums mt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">
+                    / 100
+                  </span>
                 </div>
+
+                {/* Animated Floating Emerald Delta Pill when Simulator Boosts Score */}
+                <AnimatePresence>
+                  {scoreDelta > 0 && (
+                    <motion.div
+                      key={`hero-delta-${scoreDelta}`}
+                      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.65, y: 10 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.75, y: -6 }}
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 460, damping: 24, mass: 0.75 }
+                      }
+                      className="tabular-nums pointer-events-none absolute -right-5 top-1 z-20 inline-flex items-center gap-1 rounded-full border border-emerald-200/45 bg-[#10B981] px-2.5 py-1 text-[11px] font-bold text-white shadow-[0_8px_22px_rgba(16,185,129,0.5)]"
+                    >
+                      <span>+{scoreDelta} pts</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               <h1 className="mt-4 text-lg font-semibold leading-snug text-white">{scan.title}</h1>
@@ -630,11 +700,24 @@ function ReportContent() {
                   <Sparkles className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={2} />
                   <span>Simulateur de travaux (Live)</span>
                 </div>
-                {scoreDelta > 0 && (
-                  <span className="tabular-nums rounded-full bg-[#10B981]/12 px-2 py-0.5 text-[10px] font-semibold text-[#059669] dark:text-[#34D399]">
-                    +{scoreDelta} pts
-                  </span>
-                )}
+                <AnimatePresence>
+                  {scoreDelta > 0 && (
+                    <motion.span
+                      key={`sim-delta-${scoreDelta}`}
+                      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.72, y: 4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.75, y: -4 }}
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 460, damping: 24 }
+                      }
+                      className="tabular-nums rounded-full border border-[#10B981]/30 bg-[#10B981]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#059669] dark:text-[#34D399]"
+                    >
+                      +{scoreDelta} pts
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </div>
               <p className="mt-1 text-[11px] text-[#5D6A7B] dark:text-slate-400">
                 Testez l&apos;impact immédiat sur votre score et la compatibilité OMS.
@@ -684,21 +767,72 @@ function ReportContent() {
             />
           </div>
 
-          {/* RIGHT COLUMN (lg:col-span-7): Profile Switcher, 4-Metric Bento, OMS Humidity Gauge, Verdict, Hotspots, Radar, Alerts & Nearby */}
+          {/* RIGHT COLUMN (lg:col-span-7): Profile + Mode Switcher, 3-Col Ambient Strip, Ambient Verdict, Expert Deep-Dive & Nearby */}
           <div className="flex flex-col gap-5 lg:col-span-7">
-            {/* Directly Accessible Live Health Profile Switcher */}
+            {/* Live Health Profile Switcher + Mode Simple / Mode Expert Toggle */}
             <div className="print:hidden rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-[0_6px_20px_rgba(70,85,104,0.05)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
-              <div className="mb-2.5 flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#2B3645] dark:text-white">
-                  Profil santé appliqué
-                </span>
-                {recomputing && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5D6A7B] dark:text-slate-300">
-                    <RefreshCw className="h-3 w-3 animate-spin" />
-                    <span>Recalcul...</span>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-[#2B3645] dark:text-white">
+                    Profil santé appliqué
                   </span>
-                )}
+                  {recomputing && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5D6A7B] dark:text-slate-300">
+                      <RefreshCw className="h-3 w-3 animate-spin" />
+                      <span>Recalcul...</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Mode Simple / Mode Expert Segmented Spring Switcher */}
+                <div
+                  role="tablist"
+                  aria-label="Niveau de détail du rapport"
+                  className="inline-flex items-center rounded-full border border-[#CBD5E1] bg-[#F4F4F4] p-0.5 dark:border-white/[0.12] dark:bg-white/[0.06]"
+                >
+                  {(
+                    [
+                      { id: "simple", label: "Mode Simple" },
+                      { id: "expert", label: "Mode Expert" },
+                    ] as const
+                  ).map((tab) => {
+                    const active = reportMode === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          if (reportMode !== tab.id) {
+                            triggerHaptic("tap");
+                            setReportMode(tab.id);
+                          }
+                        }}
+                        className={`relative rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                          active
+                            ? "text-white dark:text-[#0F141B]"
+                            : "text-[#5D6A7B] hover:text-[#2B3645] dark:text-slate-300 dark:hover:text-white"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="report-view-mode"
+                            transition={
+                              reducedMotion
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 420, damping: 32 }
+                            }
+                            className="absolute inset-0 rounded-full bg-[#465568] shadow-sm dark:bg-white"
+                          />
+                        )}
+                        <span className="relative z-10">{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
               <div className="flex flex-wrap gap-1.5">
                 {HEALTH_PROFILES.map((p) => (
                   <button
@@ -719,6 +853,83 @@ function ReportContent() {
               </div>
             </div>
 
+            {/* 3-Column Ambient Luminous Key Metrics Strip */}
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              {keyMetricsStrip.map((metric) => {
+                const Icon = metric.icon;
+                return (
+                  <div
+                    key={metric.key}
+                    className={`print-card hp-ambient-card ${getAmbientToneClass(
+                      metric.score
+                    )} flex flex-col items-center rounded-2xl px-3 py-4 text-center`}
+                  >
+                    <div
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border ${getMetricBadgeTone(
+                        metric.score
+                      )}`}
+                    >
+                      <Icon className="h-4 w-4" strokeWidth={2} />
+                    </div>
+                    <span className="mt-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5D6A7B] dark:text-slate-400">
+                      {metric.label}
+                    </span>
+                    <div className="tabular-nums mt-1 text-base font-extrabold leading-tight text-[#2B3645] dark:text-white sm:text-lg">
+                      {metric.value}
+                    </div>
+                    <span className="mt-0.5 max-w-full truncate text-[10px] font-medium text-[#7B8796] dark:text-slate-400">
+                      {metric.caption}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Ambient Luminous Gemini Verdict & Negotiation Card */}
+            <div
+              className={`print-card hp-ambient-card ${verdictAmbientClass} space-y-4 rounded-2xl p-5`}
+            >
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5D6A7B] dark:text-slate-300">
+                    Synthèse OMS
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1]/80 bg-white/75 px-2.5 py-0.5 text-[10px] font-semibold text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-slate-200">
+                    <span className={`h-1.5 w-1.5 rounded-full ${verdictDot}`} />
+                    <span>{verdictLabel}</span>
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-[#2B3645] dark:text-slate-100">
+                  {displayedMatch.headlineSummary}
+                </p>
+              </div>
+
+              <div className="border-t border-[#E4E7EC]/90 pt-4 dark:border-white/[0.08]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5D6A7B] dark:text-slate-300">
+                  Négociation loyer (MAD)
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#465568] dark:text-slate-200">
+                  {displayedMatch.negotiationTip}
+                </p>
+              </div>
+            </div>
+
+            {/* Mode Expert Deep-Dive Suite (Smooth AnimatePresence + layout transition) */}
+            <AnimatePresence initial={false} mode="popLayout">
+              {reportMode === "expert" && (
+                <motion.div
+                  key="report-expert-suite"
+                  layout="position"
+                  initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
+                  transition={
+                    reducedMotion
+                      ? { duration: 0 }
+                      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                  }
+                  className="flex flex-col gap-5"
+                >
             {/* 4-Metric Bento Cards with Icons, tabular-nums & Animated Color Progress Bars */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {bentoMetrics.map((m) => {
@@ -1020,27 +1231,6 @@ function ReportContent() {
               )}
             </div>
 
-            {/* Gemini Verdict & Negotiation Card */}
-            <div className="print-card space-y-4 rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] backdrop-blur-xl dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7B8796] dark:text-slate-400">
-                  Synthèse OMS
-                </div>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#2B3645] dark:text-slate-100">
-                  {displayedMatch.headlineSummary}
-                </p>
-              </div>
-
-              <div className="border-t border-[#E4E7EC] pt-4 dark:border-white/[0.08]">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7B8796] dark:text-slate-400">
-                  Négociation loyer (MAD)
-                </div>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#465568] dark:text-slate-300">
-                  {displayedMatch.negotiationTip}
-                </p>
-              </div>
-            </div>
-
             {/* Radar Chart Card */}
             <div className="print-card rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-[0_6px_20px_rgba(70,85,104,0.05)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
               <div className="mb-1 text-xs font-semibold text-[#465568] dark:text-slate-100">
@@ -1055,10 +1245,13 @@ function ReportContent() {
             </div>
 
             {/* Cleanly Expandable Detailed OMS Condition Alerts */}
-            <div className="rounded-2xl border border-[#CBD5E1] bg-white shadow-[0_6px_20px_rgba(70,85,104,0.05)] backdrop-blur-xl dark:border-white/[0.10] dark:bg-[#171E28]/80 dark:shadow-none">
+            <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-[0_6px_20px_rgba(70,85,104,0.05)] backdrop-blur-xl dark:border-white/[0.10] dark:bg-[#171E28]/80 dark:shadow-none">
               <button
                 type="button"
-                onClick={() => setAlertsOpen((v) => !v)}
+                onClick={() => {
+                  triggerHaptic("tap");
+                  setAlertsOpen((v) => !v);
+                }}
                 className="flex w-full items-center justify-between px-4 py-3.5 text-left text-xs font-semibold text-[#465568] dark:text-slate-100"
               >
                 <span>
@@ -1071,41 +1264,63 @@ function ReportContent() {
                 )}
               </button>
 
-              {alertsOpen && (
-                <div className="space-y-2 border-t border-[#E4E7EC] p-4 dark:border-white/[0.08]">
-                  {displayedMatch.conditionAlerts.map((alert) => {
-                    const dot =
-                      alert.status === "safe"
-                        ? "bg-[#10B981]"
-                        : alert.status === "warning"
-                        ? "bg-[#F59E0B]"
-                        : "bg-[#EF4444]";
-                    return (
-                      <div
-                        key={alert.condition}
-                        className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFC] px-3.5 py-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[#2B3645] dark:text-white">
-                            {alert.condition}
-                          </span>
-                          <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-[#5D6A7B] dark:text-slate-300">
-                            <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-                            {alert.badgeText}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs leading-relaxed text-[#5D6A7B] dark:text-slate-400">
-                          {alert.reason}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {alertsOpen && (
+                  <motion.div
+                    key="oms-alerts-body"
+                    initial={reducedMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                    transition={
+                      reducedMotion
+                        ? { duration: 0 }
+                        : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className="overflow-hidden"
+                  >
+                    <div className="space-y-2 border-t border-[#E4E7EC] p-4 dark:border-white/[0.08]">
+                      {displayedMatch.conditionAlerts.map((alert) => {
+                        const dot =
+                          alert.status === "safe"
+                            ? "bg-[#10B981]"
+                            : alert.status === "warning"
+                            ? "bg-[#F59E0B]"
+                            : "bg-[#EF4444]";
+                        return (
+                          <div
+                            key={alert.condition}
+                            className="rounded-xl border border-[#E4E7EC] bg-[#F9FAFC] px-3.5 py-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-[#2B3645] dark:text-white">
+                                {alert.condition}
+                              </span>
+                              <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-[#5D6A7B] dark:text-slate-300">
+                                <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                                {alert.badgeText}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-[#5D6A7B] dark:text-slate-400">
+                              {alert.reason}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Analyse du quartier & Conseils Bento Card */}
-            <div className="print-card space-y-4 rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none">
+            <motion.div
+              layout="position"
+              transition={layoutTransition}
+              className="print-card space-y-4 rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-[0_8px_24px_rgba(70,85,104,0.06)] dark:border-white/[0.10] dark:bg-[#171E28]/85 dark:shadow-none"
+            >
               {/* Header: Title + Neighborhood + Score Pill + Radius + Refresh */}
               <div className="flex flex-wrap items-start justify-between gap-2.5">
                 <div className="min-w-0">
@@ -1339,20 +1554,26 @@ function ReportContent() {
                   )}
                 </>
               )}
-            </div>
+            </motion.div>
 
             {/* Interactive Nearby Amenities Arc Carousel */}
-            <NearbyArcCarousel
-              amenities={scan.amenities}
-              propertyLat={scan.lat}
-              propertyLng={scan.lng}
-              neighborhood={scan.neighborhood}
-              onRefreshAmenities={handleManualNeighborhoodRefresh}
-              refreshingAmenities={refreshingNeighborhood}
-            />
+            <motion.div layout="position" transition={layoutTransition}>
+              <NearbyArcCarousel
+                amenities={scan.amenities}
+                propertyLat={scan.lat}
+                propertyLng={scan.lng}
+                neighborhood={scan.neighborhood}
+                onRefreshAmenities={handleManualNeighborhoodRefresh}
+                refreshingAmenities={refreshingNeighborhood}
+              />
+            </motion.div>
 
             {/* Bottom Primary / Secondary Actions */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 print:hidden">
+            <motion.div
+              layout="position"
+              transition={layoutTransition}
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 print:hidden"
+            >
               <Link
                 href="/scan"
                 className="flex h-[52px] w-full items-center justify-center rounded-full bg-[#465568] px-6 text-[15px] font-semibold text-white shadow-[0_12px_30px_rgba(70,85,104,0.24)] transition hover:bg-[#374454] active:scale-[0.99] dark:bg-white dark:text-[#0F141B] dark:shadow-none dark:hover:bg-white/90"
@@ -1365,7 +1586,7 @@ function ReportContent() {
               >
                 Explorer Casablanca
               </Link>
-            </div>
+            </motion.div>
           </div>
         </div>
       </div>

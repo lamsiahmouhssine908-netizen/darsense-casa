@@ -31,6 +31,7 @@ import {
   ScanSensorOrb,
   StepChrome,
 } from "@/components/ScanMotion";
+import AiOrb from "@/components/AiOrb";
 
 type HotspotZone = "ceiling_corner" | "window_frame" | "baseboard";
 type HotspotIndex = 0 | 1 | 2;
@@ -1542,7 +1543,22 @@ export default function Room360Scanner({
 
             {mode === "analyzing" && (
               <StepChrome delay={0.03} className="mt-3 w-full">
-                <div className="hp-glass rounded-2xl px-3.5 py-3 text-left">
+                <div className="hp-glass rounded-2xl px-3.5 py-3.5 text-left">
+                  <div className="mb-3 flex items-center gap-3">
+                    <AiOrb size="md" active tone="emerald" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#059669] dark:text-[#34D399]">
+                        Moteur IA Multi-Signaux
+                      </div>
+                      <div className="mt-0.5 text-xs font-semibold text-[#2B3645] dark:text-white">
+                        {ANALYSIS_STAGES[Math.min(analysisStage, ANALYSIS_STAGES.length - 1)]}...
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#5D6A7B] dark:text-slate-400">
+                        Fusion météo 7j → Analyse 3 zones → Calibration OMS
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="flex items-center justify-between gap-1.5">
                     {ANALYSIS_STAGES.map((stageLabel, idx) => {
                       const isDone = idx < analysisStage;

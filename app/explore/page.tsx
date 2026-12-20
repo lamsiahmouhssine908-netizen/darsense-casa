@@ -1,9 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, Droplets, Loader2, Sparkles, X } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Droplets,
+  Layers,
+  List,
+  Loader2,
+  Sparkles,
+  Sun,
+  Volume2,
+  Wifi,
+  X,
+} from "lucide-react";
 import {
   computeDeterministicHealthMatch,
   HEALTH_PROFILES,
@@ -11,8 +24,10 @@ import {
   PropertyScan,
 } from "@/lib/types";
 import { fetchAllScans, subscribeToLiveScans } from "@/lib/storage";
+import { triggerHaptic } from "@/lib/haptics";
 import HomeInspectorLogo from "@/components/HomeInspectorLogo";
 import ThemeToggle from "@/components/ThemeToggle";
+import SwipeCardDeck, { SwipeCardItem } from "@/components/SwipeCardDeck";
 
 const CasaMap = dynamic(() => import("@/components/CasaMap"), {
   ssr: false,
@@ -33,15 +48,44 @@ function getKeyStrength(scan: PropertyScan): string {
 
   const candidates = [
     { score: scan.solar.solarScore, label: `Ensoleillé · ${scan.solar.sunHoursWinter}h/j` },
-    { score: scan.acoustic.acousticScore, label: `Calme · ${scan.acoustic.ambientDb} dB` },
+    {
+      score: scan.acoustic.acousticScore,
+      label: `Calme · ${scan.acoustic.leqDb ?? scan.acoustic.ambientDb} ${
+        scan.acoustic.weighting === "dBA" ? "dBA" : "dB"
+      }`,
+    },
     { score: scan.wall.wallScore, label: wallLabel },
-    { score: scan.network.networkScore, label: `Réseau · ${Math.round(scan.network.downloadMbps)} Mbps` },
+    {
+      score: scan.network.networkScore,
+      label: `Réseau · ${Math.round(scan.network.downloadMbps)} Mbps`,
+    },
   ];
   candidates.sort((a, b) => b.score - a.score);
   return candidates[0].label;
 }
 
+function getDominantCategoryIcon(scan: PropertyScan) {
+  const scores = [
+    { key: "solar", score: scan.solar.solarScore },
+    { key: "acoustic", score: scan.acoustic.acousticScore },
+    { key: "wall", score: scan.wall.wallScore },
+    { key: "network", score: scan.network.networkScore },
+  ].sort((a, b) => b.score - a.score);
+
+  switch (scores[0].key) {
+    case "solar":
+      return <Sun className="h-4 w-4 text-amber-500 dark:text-amber-300" strokeWidth={2} />;
+    case "acoustic":
+      return <Volume2 className="h-4 w-4 text-[#10B981]" strokeWidth={2} />;
+    case "wall":
+      return <Droplets className="h-4 w-4 text-sky-500 dark:text-sky-300" strokeWidth={2} />;
+    default:
+      return <Wifi className="h-4 w-4 text-[#465568] dark:text-slate-200" strokeWidth={2} />;
+  }
+}
+
 export default function ExplorePage() {
+  const reducedMotion = Boolean(useReducedMotion());
   const [scans, setScans] = useState<PropertyScan[]>([]);
   const [filterProfile, setFilterProfile] = useState<HealthProfileId>("standard");
   const [query, setQuery] = useState("");
@@ -50,6 +94,10 @@ export default function ExplorePage() {
   const [customOrder, setCustomOrder] = useState<string[] | null>(null);
   const [aiEngine, setAiEngine] = useState<"gemini" | "oms-fallback" | null>(null);
   const [livePing, setLivePing] = useState<string | null>(null);
+
+  // Toggleable view mode: Liste vs Mode Cartes 3D (SwipeCardDeck synced with CasaMap)
+  const [viewMode, setViewMode] = useState<"list" | "cards">("list");
+  const [deckIndex, setDeckIndex] = useState(0);
 
   // Hover & selection sync between apartment cards and CasaMap
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
@@ -109,6 +157,7 @@ export default function ExplorePage() {
       if (data.engine) setAiEngine(data.engine);
       if (Array.isArray(data.recommendedIds) && data.recommendedIds.length > 0) {
         setCustomOrder(data.recommendedIds);
+        setDeckIndex(0);
         setSelectedCardId(data.recommendedIds[0]);
         setMapFocusId(data.recommendedIds[0]);
       }
@@ -117,25 +166,73 @@ export default function ExplorePage() {
     }
   };
 
-  const ranked = scans
-    .map((s) => ({
-      scan: s,
-      evalResult: computeDeterministicHealthMatch(
-        s.solar,
-        s.acoustic,
-        s.wall,
-        s.network,
-        filterProfile
-      ),
-    }))
-    .sort((a, b) => {
-      if (customOrder) {
-        const ia = customOrder.indexOf(a.scan.id);
-        const ib = customOrder.indexOf(b.scan.id);
-        if (ia !== -1 && ib !== -1) return ia - ib;
+  const ranked = useMemo(
+    () =>
+      scans
+        .map((s) => ({
+          scan: s,
+          evalResult: computeDeterministicHealthMatch(
+            s.solar,
+            s.acoustic,
+            s.wall,
+            s.network,
+            filterProfile
+          ),
+        }))
+        .sort((a, b) => {
+          if (customOrder) {
+            const ia = customOrder.indexOf(a.scan.id);
+            const ib = customOrder.indexOf(b.scan.id);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+          }
+          return b.evalResult.personalMatchScore - a.evalResult.personalMatchScore;
+        }),
+    [scans, filterProfile, customOrder]
+  );
+
+  const deckItems = useMemo<SwipeCardItem[]>(
+    () =>
+      ranked.map(({ scan, evalResult }) => {
+        const score = evalResult.personalMatchScore;
+        const dotColor =
+          score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-[#F59E0B]" : "bg-[#EF4444]";
+        const humRange = scan.wall.humidityRange;
+        const secondaryPill = humRange
+          ? `Hum. ${humRange[0]}–${humRange[1]}%`
+          : `${scan.acoustic.leqDb ?? scan.acoustic.ambientDb} ${
+              scan.acoustic.weighting === "dBA" ? "dBA" : "dB"
+            }`;
+
+        return {
+          id: scan.id,
+          badgeLabel: scan.neighborhood,
+          title: scan.title,
+          subtitle: `${scan.solar.orientation} · ${scan.solar.sunHoursWinter}h/j hiver`,
+          description: getKeyStrength(scan),
+          metricLabel: `Score ${score}/100`,
+          metricDotClass: dotColor,
+          secondaryPill,
+          href: `/report?id=${scan.id}`,
+          categoryIcon: getDominantCategoryIcon(scan),
+        };
+      }),
+    [ranked]
+  );
+
+  const handleToggleViewMode = (nextMode: "list" | "cards") => {
+    if (nextMode === viewMode) return;
+    triggerHaptic("tap");
+    setViewMode(nextMode);
+    if (nextMode === "cards" && ranked.length > 0) {
+      const clampedIdx = Math.min(deckIndex, ranked.length - 1);
+      const topScan = ranked[clampedIdx]?.scan;
+      if (topScan) {
+        setDeckIndex(clampedIdx);
+        setSelectedCardId(topScan.id);
+        setMapFocusId(topScan.id);
       }
-      return b.evalResult.personalMatchScore - a.evalResult.personalMatchScore;
-    });
+    }
+  };
 
   const activeHighlightId = mapFocusId ?? selectedCardId ?? customOrder?.[0] ?? null;
   const activeVisualId = hoveredCardId ?? selectedCardId ?? customOrder?.[0] ?? null;
@@ -184,7 +281,7 @@ export default function ExplorePage() {
   );
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] pb-28 text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white lg:flex lg:h-[100dvh] lg:overflow-hidden lg:pb-0">
+    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] pb-32 text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white lg:flex lg:h-[100dvh] lg:overflow-hidden lg:pb-0">
       {/* LEFT PANE (Mobile: Full-Bleed Top Map | Desktop lg: 7/12 Full-Height Interactive Map) */}
       <div className="relative w-full lg:h-full lg:w-7/12 lg:shrink-0">
         <CasaMap
@@ -241,12 +338,71 @@ export default function ExplorePage() {
       <div className="w-full lg:flex lg:h-full lg:w-5/12 lg:flex-col lg:overflow-y-auto lg:border-l lg:border-[#CBD5E1] lg:bg-[#F4F4F4] dark:lg:border-white/[0.10] dark:lg:bg-[#0F141B]">
         {/* Sticky Top Header on Desktop (Search, Brand & Profile Filters) */}
         <div className="mx-auto w-full max-w-2xl space-y-3.5 px-4 pt-3 lg:sticky lg:top-0 lg:z-20 lg:max-w-none lg:border-b lg:border-[#E4E7EC] lg:bg-[#F4F4F4]/92 lg:px-5 lg:pb-4 lg:pt-5 lg:backdrop-blur-xl dark:lg:border-white/[0.08] dark:lg:bg-[#0F141B]/92">
-          {/* Official HomeInspector Header Strip */}
-          <div className="flex items-center justify-between gap-3">
-            <HomeInspectorLogo variant="lockup" className="h-5 w-auto max-w-[185px]" />
+          {/* Official HomeInspector Header Strip + Mode Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <HomeInspectorLogo variant="lockup" className="h-5 w-auto max-w-[175px]" />
+
             <div className="flex items-center gap-2">
-              <span className="tabular-nums rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#5D6A7B] dark:border-white/[0.12] dark:bg-[#171E28] dark:text-slate-300">
-                {ranked.length} {ranked.length > 1 ? "logements" : "logement"}
+              {/* Toggleable Mode Liste / Mode Cartes 3D */}
+              <div
+                role="tablist"
+                aria-label="Mode d'affichage"
+                className="inline-flex items-center rounded-full border border-[#CBD5E1] bg-white p-0.5 shadow-sm dark:border-white/[0.12] dark:bg-[#171E28] dark:shadow-none"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "list"}
+                  onClick={() => handleToggleViewMode("list")}
+                  className={`relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    viewMode === "list"
+                      ? "text-white dark:text-[#0F141B]"
+                      : "text-[#5D6A7B] hover:text-[#2B3645] dark:text-slate-300 dark:hover:text-white"
+                  }`}
+                >
+                  {viewMode === "list" && (
+                    <motion.span
+                      layoutId="explore-view-mode"
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 420, damping: 30 }
+                      }
+                      className="absolute inset-0 rounded-full bg-[#465568] dark:bg-white"
+                    />
+                  )}
+                  <List className="relative z-10 h-3 w-3" strokeWidth={2.1} />
+                  <span className="relative z-10">Liste</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "cards"}
+                  onClick={() => handleToggleViewMode("cards")}
+                  className={`relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    viewMode === "cards"
+                      ? "text-white dark:text-[#0F141B]"
+                      : "text-[#5D6A7B] hover:text-[#2B3645] dark:text-slate-300 dark:hover:text-white"
+                  }`}
+                >
+                  {viewMode === "cards" && (
+                    <motion.span
+                      layoutId="explore-view-mode"
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 420, damping: 30 }
+                      }
+                      className="absolute inset-0 rounded-full bg-[#465568] dark:bg-white"
+                    />
+                  )}
+                  <Layers className="relative z-10 h-3 w-3" strokeWidth={2.1} />
+                  <span className="relative z-10">Cartes 3D</span>
+                </button>
+              </div>
+
+              <span className="tabular-nums hidden rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#5D6A7B] dark:border-white/[0.12] dark:bg-[#171E28] dark:text-slate-300 sm:inline-flex">
+                {ranked.length}
               </span>
               <div className="hidden lg:block">
                 <ThemeToggle size="sm" />
@@ -269,6 +425,7 @@ export default function ExplorePage() {
                   setCustomOrder(null);
                   setAiExplanation(null);
                   setAiEngine(null);
+                  setDeckIndex(0);
                 }}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
                   filterProfile === p.id
@@ -282,8 +439,8 @@ export default function ExplorePage() {
           </div>
         </div>
 
-        {/* Scrollable Cards List */}
-        <div className="mx-auto w-full max-w-2xl space-y-3.5 px-4 pt-3 lg:max-w-none lg:px-5 lg:pb-28 lg:pt-4">
+        {/* Scrollable Cards List or 3D Swipeable Card Deck */}
+        <div className="mx-auto w-full max-w-2xl space-y-3.5 px-4 pt-3 lg:max-w-none lg:px-5 lg:pb-32 lg:pt-4">
           {/* AI Match Explanation (only when active) */}
           {aiExplanation && (
             <div className="hp-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#2B3645] dark:text-slate-200">
@@ -295,79 +452,97 @@ export default function ExplorePage() {
             </div>
           )}
 
-          {/* Sleek Apartment Cards with Hover/Selection Sync + Score Badge + Humidity Range Chip */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            {ranked.map(({ scan, evalResult }) => {
-              const score = evalResult.personalMatchScore;
-              const dotColor =
-                score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-[#F59E0B]" : "bg-[#EF4444]";
-              const isHighlighted = activeVisualId === scan.id;
-              const humRange = scan.wall.humidityRange;
+          {viewMode === "cards" ? (
+            <div className="py-2">
+              <SwipeCardDeck
+                items={deckItems}
+                activeIndex={deckIndex}
+                onActiveChange={(item, idx) => {
+                  setDeckIndex(idx);
+                  setSelectedCardId(item.id);
+                  setMapFocusId(item.id);
+                }}
+                onSelectCard={(item) => {
+                  setSelectedCardId(item.id);
+                  setMapFocusId(item.id);
+                }}
+              />
+            </div>
+          ) : (
+            /* Sleek Apartment Cards with Hover/Selection Sync + Score Badge + Humidity Range Chip */
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              {ranked.map(({ scan, evalResult }) => {
+                const score = evalResult.personalMatchScore;
+                const dotColor =
+                  score >= 72 ? "bg-[#10B981]" : score >= 50 ? "bg-[#F59E0B]" : "bg-[#EF4444]";
+                const isHighlighted = activeVisualId === scan.id;
+                const humRange = scan.wall.humidityRange;
 
-              return (
-                <Link
-                  key={scan.id}
-                  href={`/report?id=${scan.id}`}
-                  onMouseEnter={() => {
-                    setHoveredCardId(scan.id);
-                    scheduleMapFocus(scan.id);
-                  }}
-                  onMouseLeave={() => {
-                    setHoveredCardId(null);
-                    scheduleMapFocus(null);
-                  }}
-                  onFocus={() => {
-                    setSelectedCardId(scan.id);
-                    setMapFocusId(scan.id);
-                  }}
-                  onClick={() => {
-                    setSelectedCardId(scan.id);
-                    setMapFocusId(scan.id);
-                  }}
-                  className={`group flex min-w-0 items-center justify-between gap-3.5 rounded-2xl border bg-white p-4 transition active:scale-[0.99] dark:bg-[#171E28]/90 ${
-                    isHighlighted
-                      ? "border-[#465568]/65 shadow-[0_12px_30px_rgba(70,85,104,0.14)] ring-1 ring-[#465568]/20 dark:border-white/35 dark:bg-[#1C2532] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] dark:ring-white/15"
-                      : "border-[#CBD5E1] shadow-[0_6px_20px_rgba(70,85,104,0.06)] hover:border-[#465568]/45 dark:border-white/[0.10] dark:shadow-none dark:hover:border-white/22 dark:hover:bg-[#1C2532]"
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-[#2B3645] dark:text-white">
-                      {scan.neighborhood}
-                    </div>
-                    <div className="mt-0.5 truncate text-[11px] text-[#7B8796] dark:text-slate-400">
-                      {scan.title}
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-xs text-[#5D6A7B] dark:text-slate-300">
-                        {getKeyStrength(scan)}
-                      </span>
-                      {humRange && (
-                        <span className="tabular-nums inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-slate-200">
-                          <Droplets className="h-2.5 w-2.5 text-[#10B981]" strokeWidth={2.2} />
-                          <span>
-                            {humRange[0]}–{humRange[1]}%
-                          </span>
+                return (
+                  <Link
+                    key={scan.id}
+                    href={`/report?id=${scan.id}`}
+                    onMouseEnter={() => {
+                      setHoveredCardId(scan.id);
+                      scheduleMapFocus(scan.id);
+                    }}
+                    onMouseLeave={() => {
+                      setHoveredCardId(null);
+                      scheduleMapFocus(null);
+                    }}
+                    onFocus={() => {
+                      setSelectedCardId(scan.id);
+                      setMapFocusId(scan.id);
+                    }}
+                    onClick={() => {
+                      setSelectedCardId(scan.id);
+                      setMapFocusId(scan.id);
+                    }}
+                    className={`group flex min-w-0 items-center justify-between gap-3.5 rounded-2xl border bg-white p-4 transition active:scale-[0.99] dark:bg-[#171E28]/90 ${
+                      isHighlighted
+                        ? "border-[#465568]/65 shadow-[0_12px_30px_rgba(70,85,104,0.14)] ring-1 ring-[#465568]/20 dark:border-white/35 dark:bg-[#1C2532] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)] dark:ring-white/15"
+                        : "border-[#CBD5E1] shadow-[0_6px_20px_rgba(70,85,104,0.06)] hover:border-[#465568]/45 dark:border-white/[0.10] dark:shadow-none dark:hover:border-white/22 dark:hover:bg-[#1C2532]"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold text-[#2B3645] dark:text-white">
+                        {scan.neighborhood}
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] text-[#7B8796] dark:text-slate-400">
+                        {scan.title}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-xs text-[#5D6A7B] dark:text-slate-300">
+                          {getKeyStrength(scan)}
                         </span>
-                      )}
+                        {humRange && (
+                          <span className="tabular-nums inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-[#F9FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#465568] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-slate-200">
+                            <Droplets className="h-2.5 w-2.5 text-[#10B981]" strokeWidth={2.2} />
+                            <span>
+                              {humRange[0]}–{humRange[1]}%
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <div className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-[#F9FAFC] px-2.5 py-1 dark:border-white/[0.12] dark:bg-white/[0.06]">
-                      <span className={`h-2 w-2 rounded-full ${dotColor}`} />
-                      <span className="text-sm font-bold text-[#465568] dark:text-white">
-                        {score}
-                      </span>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <div className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-[#F9FAFC] px-2.5 py-1 dark:border-white/[0.12] dark:bg-white/[0.06]">
+                        <span className={`h-2 w-2 rounded-full ${dotColor}`} />
+                        <span className="text-sm font-bold text-[#465568] dark:text-white">
+                          {score}
+                        </span>
+                      </div>
+                      <ArrowUpRight
+                        className="h-4 w-4 text-[#7B8796] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#465568] dark:text-white/40 dark:group-hover:text-white"
+                        strokeWidth={1.75}
+                      />
                     </div>
-                    <ArrowUpRight
-                      className="h-4 w-4 text-[#7B8796] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#465568] dark:text-white/40 dark:group-hover:text-white"
-                      strokeWidth={1.75}
-                    />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

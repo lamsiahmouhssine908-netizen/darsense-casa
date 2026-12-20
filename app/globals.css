@@ -133,6 +133,89 @@ body {
   border-color: var(--hp-border-subtle);
 }
 
+.hp-ambient-card {
+  position: relative;
+  overflow: hidden;
+  --hp-ambient-rgb: 70, 85, 104;
+  background-color: var(--hp-surface-glass-strong);
+  background-image: radial-gradient(
+    80% 56% at 50% 0%,
+    rgba(var(--hp-ambient-rgb), 0.11) 0%,
+    rgba(var(--hp-ambient-rgb), 0.03) 48%,
+    transparent 82%
+  );
+  border: 1px solid var(--hp-border);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: var(--hp-shadow-card);
+}
+
+.hp-ambient-card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 10%;
+  top: 0;
+  height: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--hp-ambient-rgb), 0.72) 50%,
+    transparent 100%
+  );
+  opacity: 0.92;
+}
+
+html.dark .hp-ambient-card {
+  background-image: radial-gradient(
+    86% 62% at 50% 0%,
+    rgba(var(--hp-ambient-rgb), 0.19) 0%,
+    rgba(var(--hp-ambient-rgb), 0.05) 50%,
+    transparent 85%
+  );
+}
+
+html.dark .hp-ambient-card::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--hp-ambient-rgb), 0.92) 50%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px rgba(var(--hp-ambient-rgb), 0.45);
+}
+
+.hp-ambient-emerald {
+  --hp-ambient-rgb: 16, 185, 129;
+}
+
+.hp-ambient-amber {
+  --hp-ambient-rgb: 245, 158, 11;
+}
+
+.hp-ambient-rose {
+  --hp-ambient-rgb: 244, 63, 94;
+}
+
+.hp-ambient-slate {
+  --hp-ambient-rgb: 70, 85, 104;
+}
+
+.hp-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(70, 85, 104, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(70, 85, 104, 0.04) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000000 35%, transparent 100%);
+}
+
+html.dark .hp-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

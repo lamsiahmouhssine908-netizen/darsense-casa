@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Activity,
   ArrowLeft,
@@ -604,7 +605,7 @@ export default function ScanPage() {
       ? `${((Math.round(azimuth) % 360) + 360) % 360}°`
       : step === 3
       ? acousticResult
-        ? `${acousticResult.ambientDb} dB`
+        ? `${acousticResult.ambientDb} ${acousticResult.weighting === "dBA" ? "dBA" : "dB"}`
         : null
       : step === 4
       ? wallResult
@@ -624,8 +625,53 @@ export default function ScanPage() {
       <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F4F4] text-[#2B3645] transition-colors dark:bg-[#0F141B] dark:text-white sm:flex sm:items-center sm:justify-center sm:px-6 sm:py-10">
         {/* Main Mobile-First Vertical Canvas */}
         <div className="relative mx-auto flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F4F4F4] dark:bg-[#0F141B] sm:min-h-[800px] sm:max-w-[430px] sm:overflow-hidden sm:rounded-[38px] sm:border sm:border-[#CBD5E1] sm:bg-[#F9FAFC] sm:shadow-[0_28px_80px_rgba(43,54,69,0.14)] dark:sm:border-white/[0.12] dark:sm:bg-[#141B24]/95 dark:sm:shadow-[0_30px_100px_rgba(0,0,0,0.75)]">
-          {/* Top Bar: Frosted Back + 5-Step Progress Track with Gliding Anchor C + Theme Toggle + Demo */}
-          <header className="relative z-40 flex items-center justify-between gap-2 px-4 pt-5">
+          {/* Razor-Thin Segmented Spring Progress Bar (Fintech Onboarding Style) */}
+          <div
+            role="navigation"
+            aria-label="Progression du diagnostic"
+            className="relative z-40 flex w-full items-center gap-1.5 px-4 pt-3 sm:px-6 sm:pt-3.5"
+          >
+            {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => {
+              const isActive = n === step;
+              const isCompleted = n < step || Boolean(completedSteps[n]);
+              const fillScale = isCompleted ? 1 : isActive ? 0.68 : 0;
+
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => goToStep(n)}
+                  aria-label={SCAN_STEP_LABELS[n]}
+                  aria-current={isActive ? "step" : undefined}
+                  className="group relative flex h-3 flex-1 items-center focus:outline-none"
+                >
+                  <span className="relative h-[3px] w-full overflow-hidden rounded-full bg-[#CBD5E1]/75 transition-colors group-hover:bg-[#94A3B8]/80 dark:bg-white/[0.11] dark:group-hover:bg-white/[0.2]">
+                    <motion.span
+                      initial={false}
+                      animate={{
+                        scaleX: fillScale,
+                        opacity: fillScale > 0 ? 1 : 0,
+                      }}
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 360, damping: 30, mass: 0.7 }
+                      }
+                      style={{ transformOrigin: "left center" }}
+                      className={`absolute inset-0 rounded-full will-change-transform ${
+                        isActive
+                          ? "bg-gradient-to-r from-[#465568] via-[#10B981] to-[#10B981] shadow-[0_0_10px_rgba(16,185,129,0.55)] dark:from-white dark:via-[#34D399] dark:to-[#10B981]"
+                          : "bg-[#10B981]"
+                      }`}
+                    />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Top Bar: Frosted Back + Lockup & Gliding Anchor C + Theme Toggle + Demo */}
+          <header className="relative z-40 flex items-center justify-between gap-2 px-4 pt-2.5">
             <button
               type="button"
               onClick={handleBack}
@@ -637,23 +683,6 @@ export default function ScanPage() {
 
             <div className="flex flex-1 flex-col items-center gap-1.5">
               <HomeInspectorLogo variant="lockup" className="h-3.5 w-auto max-w-[140px] opacity-90" />
-              <div className="flex w-full max-w-[180px] items-center gap-1.5">
-                {([1, 2, 3, 4, 5] as ScanStepNum[]).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => goToStep(n)}
-                    aria-label={SCAN_STEP_LABELS[n]}
-                    className={`h-1 flex-1 rounded-full transition-colors ${
-                      n === step
-                        ? "bg-[#465568] dark:bg-white"
-                        : n < step || completedSteps[n]
-                        ? "bg-[#10B981]/80"
-                        : "bg-[#CBD5E1] dark:bg-white/15"
-                    }`}
-                  />
-                ))}
-              </div>
 
               {/* Anchor C (layoutId="scan-progress-badge"): Glides horizontally across active step slots */}
               <div className="grid h-5 w-full max-w-[196px] grid-cols-5 items-center">
