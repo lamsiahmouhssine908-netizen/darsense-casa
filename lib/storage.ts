@@ -1,8 +1,10 @@
 import { HealthProfileId, PropertyScan, SEEDED_CASA_SCANS } from "./types";
 import { supabase } from "./supabase";
 
-const SCANS_KEY = "darsense_scans_v1";
-const PROFILE_KEY = "darsense_profile_v1";
+const SCANS_KEY = "homeinspector_scans_v2";
+const LEGACY_SCANS_KEY = "darsense_scans_v1";
+const PROFILE_KEY = "homeinspector_profile_v2";
+const LEGACY_PROFILE_KEY = "darsense_profile_v1";
 
 interface DbScanRow {
   id: string;
@@ -62,7 +64,7 @@ function scanToRow(scan: PropertyScan): DbScanRow {
 export function getSavedProfile(): { profile: HealthProfileId; customNote: string } {
   if (typeof window === "undefined") return { profile: "standard", customNote: "" };
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
+    const raw = localStorage.getItem(PROFILE_KEY) || localStorage.getItem(LEGACY_PROFILE_KEY);
     return raw ? JSON.parse(raw) : { profile: "standard", customNote: "" };
   } catch {
     return { profile: "standard", customNote: "" };
@@ -77,8 +79,7 @@ export function saveProfile(profile: HealthProfileId, customNote: string) {
 function saveLocal(scan: PropertyScan) {
   if (typeof window === "undefined") return;
   try {
-    const raw = localStorage.getItem(SCANS_KEY);
-    const existing: PropertyScan[] = raw ? JSON.parse(raw) : [];
+    const existing = getLocalScans();
     const updated = [scan, ...existing.filter((s) => s.id !== scan.id)];
     localStorage.setItem(SCANS_KEY, JSON.stringify(updated));
   } catch {
@@ -89,42 +90,78 @@ function saveLocal(scan: PropertyScan) {
 function getLocalScans(): PropertyScan[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(SCANS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const current: PropertyScan[] = JSON.parse(localStorage.getItem(SCANS_KEY) || "[]");
+    const legacy: PropertyScan[] = JSON.parse(localStorage.getItem(LEGACY_SCANS_KEY) || "[]");
+    const map = new Map<string, PropertyScan>();
+    [...current, ...legacy].forEach((s) => {
+      if (s?.id && !map.has(s.id)) map.set(s.id, s);
+    });
+    return Array.from(map.values());
   } catch {
     return [];
   }
 }
 
-export async function saveScanAsync(scan: PropertyScan): Promise<void> {
+export async function saveScanAsync(scan: PropertyScan): Promise<PropertyScan> {
   saveLocal(scan);
-  if (!supabase) return;
+
   try {
-    await supabase.from("property_scans").upsert(scanToRow(scan), { onConflict: "id" });
+    const res = await fetch("/api/scans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(scan),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { scan?: PropertyScan };
+      if (data?.scan) {
+        saveLocal(data.scan);
+        scan = data.scan;
+      }
+    }
   } catch {
-    // local copy already saved
+    // offline fallback already saved locally
   }
+
+  if (supabase) {
+    try {
+      await supabase.from("property_scans").upsert(scanToRow(scan), { onConflict: "id" });
+    } catch {
+      // ignore
+    }
+  }
+  return scan;
 }
 
 export async function fetchAllScans(): Promise<PropertyScan[]> {
   const local = getLocalScans();
-  let remote: PropertyScan[] = [];
+  let huaweiRemote: PropertyScan[] = [];
+  let supaRemote: PropertyScan[] = [];
 
-  if (supabase) {
+  try {
+    const res = await fetch("/api/scans", { cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as { scans?: PropertyScan[] };
+      if (Array.isArray(data?.scans)) huaweiRemote = data.scans;
+    }
+  } catch {
+    // offline fallback
+  }
+
+  if (supabase && huaweiRemote.length === 0) {
     try {
       const { data } = await supabase
         .from("property_scans")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(40);
-      if (data) remote = (data as DbScanRow[]).map(rowToScan);
+      if (data) supaRemote = (data as DbScanRow[]).map(rowToScan);
     } catch {
-      // fallback to local + seeded
+      // ignore
     }
   }
 
   const map = new Map<string, PropertyScan>();
-  [...remote, ...local, ...SEEDED_CASA_SCANS].forEach((s) => {
+  [...huaweiRemote, ...supaRemote, ...local, ...SEEDED_CASA_SCANS].forEach((s) => {
     if (!map.has(s.id)) map.set(s.id, s);
   });
   return Array.from(map.values());
@@ -132,6 +169,22 @@ export async function fetchAllScans(): Promise<PropertyScan[]> {
 
 export async function fetchScanById(id: string): Promise<PropertyScan | undefined> {
   const localMatch = getLocalScans().find((s) => s.id === id);
+
+  try {
+    const res = await fetch(`/api/scans/${encodeURIComponent(id)}`, { cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as { scan?: PropertyScan };
+      if (data?.scan) {
+        if (localMatch?.neighborhoodInsights && !data.scan.neighborhoodInsights) {
+          data.scan.neighborhoodInsights = localMatch.neighborhoodInsights;
+        }
+        return data.scan;
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
   if (supabase) {
     try {
       const { data } = await supabase
@@ -150,6 +203,7 @@ export async function fetchScanById(id: string): Promise<PropertyScan | undefine
       // fallback below
     }
   }
+
   if (localMatch) return localMatch;
   return SEEDED_CASA_SCANS.find((s) => s.id === id);
 }
@@ -157,7 +211,7 @@ export async function fetchScanById(id: string): Promise<PropertyScan | undefine
 export function subscribeToLiveScans(onNewScan: (scan: PropertyScan) => void): () => void {
   if (!supabase) return () => {};
   const channel = supabase
-    .channel("darsense-live-scans")
+    .channel("homeinspector-live-scans")
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "property_scans" },

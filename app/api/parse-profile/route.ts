@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       return NextResponse.json(fallbackParse(textInput));
     }
 
-    const prompt = `Tu es l'assistant vocal et texte de DarSense à Casablanca. Tu comprends parfaitement la Darija marocaine, l'arabe et le français.
+    const prompt = `Tu es l'assistant vocal et texte de HomeInspector à Casablanca. Tu comprends parfaitement la Darija marocaine, l'arabe et le français.
 Analyse l'audio (ou le texte) de l'utilisateur décrivant sa situation de santé ou son besoin de logement.
 Choisis le profil le plus adapté parmi : "standard", "asthma", "rheumatism", "telework".
 Renvoie UNIQUEMENT un JSON valide :
@@ -78,7 +78,7 @@ Renvoie UNIQUEMENT un JSON valide :
     }
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-2.5-flash"}:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

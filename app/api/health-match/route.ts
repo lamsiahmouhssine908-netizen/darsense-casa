@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { invokeModelArtsJsonPrompt, isModelArtsLlmConfigured } from "@/lib/huawei/modelarts";
 import {
   AcousticAnalysis,
   AmenityItem,
@@ -74,7 +75,7 @@ export async function GET(req: Request) {
   }
 
   if (searchParams.get("payload") === "1") {
-    const payload = "DARSENSE_SPEEDTEST_BLOCK_".repeat(4000);
+    const payload = "HOMEINSPECTOR_SPEEDTEST_BLOCK_".repeat(4000);
     return NextResponse.json(
       { ok: true, bytes: payload.length, payload },
       { headers: { "Cache-Control": "no-store" } }
@@ -119,7 +120,8 @@ export async function POST(req: Request) {
   fallback.engine = "oms-fallback";
 
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const hasModelArts = isModelArtsLlmConfigured();
+  if (!hasModelArts && !apiKey) {
     return NextResponse.json(fallback);
   }
 
@@ -229,8 +231,17 @@ Renvoie UNIQUEMENT un JSON valide avec cette structure exacte :
   "negotiationTip": "Conseil concret en MAD pour négocier le loyer ou exiger une réparation, tenant compte des défauts intérieurs et des manques réels du quartier."
 }`;
 
+    if (hasModelArts) {
+      const maParsed = await invokeModelArtsJsonPrompt(prompt);
+      if (maParsed && typeof maParsed.globalScore === "number") {
+        return NextResponse.json({ ...maParsed, usedAI: true, engine: "huawei-modelarts" });
+      }
+    }
+    if (!apiKey) return NextResponse.json(fallback);
+
+    const geminiModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

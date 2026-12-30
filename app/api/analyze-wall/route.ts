@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { invokeModelArtsWallVision, isModelArtsWallConfigured } from "@/lib/huawei/modelarts";
 import type {
   BuildingPhysics,
   FloorLevel,
@@ -621,7 +622,8 @@ export async function POST(req: Request) {
     const psychro = computeFusionPsychrometrics(ctx);
     const fallback = buildDeterministicFusionFallback(frames, ctx, psychro, clientMetrics);
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    const hasModelArts = isModelArtsWallConfigured();
+    if (!hasModelArts && !apiKey) {
       return NextResponse.json(fallback);
     }
 
@@ -706,26 +708,37 @@ Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exac
       })),
     ];
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.15,
-          },
-        }),
-        signal: AbortSignal.timeout(18000),
-      }
-    );
+    let usedEngine: "huawei-modelarts" | "gemini" = "gemini";
+    let parsed: Record<string, unknown> | null = null;
+    if (hasModelArts) {
+      parsed = await invokeModelArtsWallVision({ prompt, frames });
+      if (parsed) usedEngine = "huawei-modelarts";
+    }
 
-    if (!res.ok) throw new Error("Gemini Vision failed");
-    const data = await res.json();
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    const parsed = JSON.parse(rawText);
+    if (!parsed) {
+      if (!apiKey) return NextResponse.json(fallback);
+      const geminiModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.15,
+            },
+          }),
+          signal: AbortSignal.timeout(18000),
+        }
+      );
+      if (!res.ok) throw new Error("Vision API failed");
+      const data = await res.json();
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+      usedEngine = "gemini";
+    }
 
     const moldDetected = Boolean(parsed.moldDetected ?? parsed.mold_detected ?? parsed.moisissure);
     const cracksDetected = Boolean(
@@ -852,7 +865,7 @@ Réponds UNIQUEMENT en JSON valide (100% en français) avec cette structure exac
       dewPointMarginC: psychro.dewPointMarginC,
       condensationRisk: psychro.condensationRisk,
       usedAI: true,
-      engine: "gemini",
+      engine: usedEngine,
     });
   } catch {
     if (frames.length > 0) {

@@ -1,6 +1,6 @@
 {
-  "name": "darsense",
-  "version": "1.0.0",
+  "name": "homeinspector",
+  "version": "2.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -16,7 +16,9 @@
     "next": "^15.5.31",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "mysql2": "^3.11.5",
+    "ioredis": "^5.4.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

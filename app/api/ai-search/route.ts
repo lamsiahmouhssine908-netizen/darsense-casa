@@ -160,7 +160,7 @@ export async function POST(req: Request) {
       ? `L'utilisateur a mentionné un besoin de santé/confort précis : choisis le profil le plus adapté parmi "standard", "asthma", "rheumatism", "telework".`
       : `OBLIGATOIRE : L'utilisateur n'a mentionné aucune pathologie ni contrainte médicale. Tu DOIS renvoyer "profile": "standard" (ne force JAMAIS "asthma").`;
 
-    const prompt = `Tu es le moteur de recherche immobilière DarSense à Casablanca.
+    const prompt = `Tu es le moteur de recherche immobilière HomeInspector à Casablanca.
 Demande utilisateur (Darija/FR/Arabe) : "${query}"
 Logements scannés disponibles : ${JSON.stringify(compactScans)}
 
@@ -181,7 +181,7 @@ Renvoie UNIQUEMENT un JSON valide :
 }`;
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-2.5-flash"}:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

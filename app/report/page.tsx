@@ -202,6 +202,7 @@ function ReportContent() {
 
   const [simAntiMold, setSimAntiMold] = useState(false);
   const [simDoubleGlazing, setSimDoubleGlazing] = useState(false);
+  const [simVmc, setSimVmc] = useState(false);
 
   const scoreMotion = useMotionValue(0);
   const [displayScore, setDisplayScore] = useState(0);
@@ -305,13 +306,19 @@ function ReportContent() {
     : undefined;
 
   const effWall = scan
-    ? simAntiMold
+    ? simAntiMold || simVmc
       ? {
           ...scan.wall,
-          humidityRisk: Math.max(25, scan.wall.humidityRisk - 38),
+          humidityRisk: Math.max(
+            22,
+            scan.wall.humidityRisk - (simAntiMold ? 38 : 0) - (simVmc ? 14 : 0)
+          ),
           humidityRange: effHumidityRange,
-          moldDetected: false,
-          wallScore: Math.min(92, scan.wall.wallScore + 42),
+          moldDetected: simAntiMold ? false : scan.wall.moldDetected,
+          wallScore: Math.min(
+            95,
+            scan.wall.wallScore + (simAntiMold ? 42 : 0) + (simVmc ? 12 : 0)
+          ),
         }
       : scan.wall
     : null;
@@ -329,7 +336,7 @@ function ReportContent() {
 
   const displayedMatch =
     scan && match && effWall && effAcoustic
-      ? simAntiMold || simDoubleGlazing
+      ? simAntiMold || simDoubleGlazing || simVmc
         ? computeDeterministicHealthMatch(
             scan.solar,
             effAcoustic,
@@ -341,6 +348,9 @@ function ReportContent() {
       : null;
 
   const score = displayedMatch?.personalMatchScore ?? 0;
+  const estKwhSavedYear =
+    (simDoubleGlazing ? 520 : 0) + (simAntiMold ? 210 : 0) + (simVmc ? 190 : 0);
+  const estCo2SavedKg = Math.round(estKwhSavedYear * 0.62);
 
   useEffect(() => {
     if (!displayedMatch) return;
@@ -698,7 +708,7 @@ function ReportContent() {
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2B3645] dark:text-white">
                   <Sparkles className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={2} />
-                  <span>Simulateur de travaux (Live)</span>
+                  <span>Simulateur Rénovation Bas-CO₂ (Live)</span>
                 </div>
                 <AnimatePresence>
                   {scoreDelta > 0 && (
@@ -754,7 +764,43 @@ function ReportContent() {
                 >
                   {simDoubleGlazing ? "✓ " : "+ "}Double vitrage
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={simVmc}
+                  onClick={() => {
+                    triggerHaptic("tap");
+                    setSimVmc((v) => !v);
+                  }}
+                  className={`rounded-full px-3.5 py-2 text-xs font-semibold transition active:scale-[0.97] ${
+                    simVmc
+                      ? "bg-[#465568] text-white shadow-[0_6px_16px_rgba(70,85,104,0.22)] dark:bg-white dark:text-[#0F141B] dark:shadow-none"
+                      : "border border-[#CBD5E1] bg-[#F9FAFC] text-[#465568] hover:border-[#465568]/45 dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-white/25"
+                  }`}
+                >
+                  {simVmc ? "✓ " : "+ "}Ventilation VMC
+                </button>
               </div>
+
+              {estKwhSavedYear > 0 && (
+                <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-[#10B981]/30 bg-[#ECFDF5] px-3 py-2 text-left dark:border-[#10B981]/25 dark:bg-[#10B981]/10">
+                  <div>
+                    <div className="tabular-nums text-xs font-bold text-[#059669] dark:text-[#34D399]">
+                      -{estKwhSavedYear} kWh/an
+                    </div>
+                    <div className="text-[10px] text-[#475569] dark:text-slate-300">
+                      Économie énergie estimée
+                    </div>
+                  </div>
+                  <div>
+                    <div className="tabular-nums text-xs font-bold text-[#059669] dark:text-[#34D399]">
+                      -{estCo2SavedKg} kg CO₂/an
+                    </div>
+                    <div className="text-[10px] text-[#475569] dark:text-slate-300">
+                      Impact bas-carbone (ODD 13)
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 3. QR Certificate (Left Column on Desktop, stays cleanly anchored) */}
@@ -764,6 +810,7 @@ function ReportContent() {
               neighborhood={scan.neighborhood}
               score={score}
               verdict={verdictLabel}
+              iotCertification={scan.iotCertification}
             />
           </div>
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  Cloud,
   Map,
   MoreHorizontal,
   Mic,
@@ -326,6 +327,15 @@ export default function HomePage() {
             className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0F141B]/45 text-white backdrop-blur-xl transition hover:bg-[#0F141B]/65 active:scale-95"
           >
             <Map className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </Link>
+
+          <Link
+            href="/cloud-ops"
+            aria-label="Console Huawei Cloud & AI Agent"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/25 bg-[#0F141B]/55 px-3.5 text-[11px] font-semibold text-white backdrop-blur-xl transition hover:bg-[#0F141B]/75 active:scale-95"
+          >
+            <Cloud className="h-3.5 w-3.5 text-[#34D399]" strokeWidth={2} />
+            <span>Huawei Cloud AI</span>
           </Link>
 
           <div className="flex items-center gap-2">

@@ -1,5 +1,17 @@
 export type HealthProfileId = "standard" | "asthma" | "rheumatism" | "telework";
-export type AiEngine = "gemini" | "oms-fallback";
+export type AiEngine = "huawei-modelarts" | "mindspore-edge" | "gemini" | "oms-fallback";
+
+export interface IotCertification {
+  certified: boolean;
+  deviceId: string;
+  bleName: string;
+  calibratedHumidityPct: number;
+  calibratedDb: number;
+  pm25: number;
+  iotdaSignature?: string;
+  mode: "ble-live" | "ble-demo";
+  syncedAt: string;
+}
 
 export type FloorLevel = "rdc" | "middle" | "top";
 export type VentilationType = "mono" | "cross";
@@ -141,6 +153,7 @@ export interface PropertyScan {
   amenities: AmenityItem[];
   neighborhoodInsights?: NeighborhoodInsights;
   healthMatch: HealthMatchResult;
+  iotCertification?: IotCertification;
 }
 
 export const HEALTH_PROFILES: {

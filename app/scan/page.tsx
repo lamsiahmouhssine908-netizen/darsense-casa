@@ -25,12 +25,14 @@ import {
   SolarAnalysis,
   WallAnalysis,
   WeatherBaseline7d,
+  IotCertification,
 } from "@/lib/types";
 import { computeSolarExposure } from "@/lib/physics";
 import { getSavedProfile, saveScanAsync } from "@/lib/storage";
 import SolarRadar from "@/components/SolarRadar";
 import AcousticLab from "@/components/AcousticLab";
 import Room360Scanner from "@/components/Room360Scanner";
+import BleBoxConnector from "@/components/BleBoxConnector";
 import {
   CascadeExit,
   OrbitPopIcon,
@@ -109,6 +111,7 @@ export default function ScanPage() {
   const [testingNet, setTestingNet] = useState(false);
   const [networkResult, setNetworkResult] = useState<NetworkAnalysis | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [iotCertification, setIotCertification] = useState<IotCertification | null>(null);
 
   const neighborhoodEditedRef = useRef(false);
 
@@ -505,6 +508,7 @@ export default function ScanPage() {
           amenities: neighRes.amenities || [],
           neighborhoodInsights: neighRes.neighborhoodInsights,
           healthMatch: healthRes,
+          iotCertification: iotCertification || undefined,
         }),
         minCascadeWait,
       ]);
@@ -909,6 +913,13 @@ export default function ScanPage() {
                     </>
                   )}
                 </div>
+
+                <StepChrome delay={0.12}>
+                  <BleBoxConnector
+                    certification={iotCertification}
+                    onChange={setIotCertification}
+                  />
+                </StepChrome>
               </div>
             )}
 

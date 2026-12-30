@@ -5,7 +5,9 @@ import type {
   NeighborhoodInsights,
 } from "@/lib/types";
 
-const USER_AGENT = "HomeInspector-Morocco/1.0 (https://darsense-casa.vercel.app)";
+import { redisGetJson, redisSetJson } from "@/lib/huawei/redis";
+
+const USER_AGENT = "HomeInspector-Morocco/2.1 (https://homeinspector.ma)";
 
 const OVERPASS_MIRRORS = [
   "https://overpass.openstreetmap.fr/api/interpreter",
@@ -604,6 +606,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Coordonnées GPS requises" }, { status: 400 });
   }
 
+  // 0. Huawei Cloud DCS Redis sub-10ms geo-tile cache (6h TTL)
+  const tileKey = `hi:poi:${lat.toFixed(3)}:${lng.toFixed(3)}`;
+  const cachedPoi = await redisGetJson<Record<string, unknown>>(tileKey);
+  if (cachedPoi) {
+    return NextResponse.json(
+      { ...cachedPoi, cacheSource: "huawei_dcs_redis" },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   // 1. Query Overpass mirrors at 1500m first
   let searchRadiusM = 1500;
   const primary = await queryOverpassMirrors(lat, lng, searchRadiusM);
@@ -628,12 +640,15 @@ export async function POST(req: Request) {
   const balancedAmenities = selectBalancedAmenities(allRealAmenities, 12);
   const neighborhoodInsights = computeNeighborhoodInsights(allRealAmenities, searchRadiusM);
 
+  const resultPayload = {
+    amenities: balancedAmenities,
+    live: true,
+    neighborhoodInsights,
+  };
+  await redisSetJson(tileKey, resultPayload, 21600);
+
   return NextResponse.json(
-    {
-      amenities: balancedAmenities,
-      live: true,
-      neighborhoodInsights,
-    },
+    { ...resultPayload, cacheSource: "overpass_live" },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
